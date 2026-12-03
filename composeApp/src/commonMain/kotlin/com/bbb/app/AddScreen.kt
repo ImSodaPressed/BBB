@@ -262,7 +262,6 @@ fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
                         color = if (listening) Lofi.Pink else Lofi.Peach,
                         onClick = {
                             if (listening) device.stopListening() else startListening()
-                            }
                         },
                     )
                     if (listening) {
