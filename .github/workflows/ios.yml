@@ -61,6 +61,15 @@ jobs:
             PRODUCT_BUNDLE_IDENTIFIER="$IOS_BUNDLE_ID" \
             build | tee build.log | grep -E "error:|warning: unable|BUILD (SUCCEEDED|FAILED)|\*\* " || true
           grep -q "BUILD SUCCEEDED" build.log || { tail -200 build.log; exit 1; }
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -type d -name "BBB.app" -path "*Release-iphoneos*" | head -1)
+          echo "Bundle check: $APP"
+          for f in products.db compose-resources/composeResources/com.bbb.app.generated/font/vt323.ttf \
+                   compose-resources/composeResources/com.bbb.app.generated/font/pixelify_sans.ttf \
+                   compose-resources/composeResources/com.bbb.app.generated/files/vocab.tsv \
+                   compose-resources/composeResources/com.bbb.app.generated/files/meals.json; do
+            if [ -e "$APP/$f" ]; then echo "  ok $f"; else echo "  MISSING $f"; fi
+          done
+          find "$APP" -maxdepth 4 -path "*compose*" | head -20
       - name: Archive and upload to TestFlight
         if: env.ASC_KEY_P8 != '' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
         run: |
