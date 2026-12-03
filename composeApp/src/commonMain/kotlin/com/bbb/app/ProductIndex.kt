@@ -171,7 +171,7 @@ class ProductIndex private constructor(private val db: SQLiteConnection) {
             val merged = LinkedHashMap<String, FoodCandidate>()
             for (skip in tokens.indices.reversed()) {
                 val sub = tokens.filterIndexed { i, _ -> i != skip }
-                matchQuery(sub)?.let { m -> run(m, limit).forEach { merged.putIfAbsent(it.barcode ?: it.name, it) } }
+                matchQuery(sub)?.let { m -> run(m, limit).forEach { val k = it.barcode ?: it.name; if (k !in merged) merged[k] = it } }
                 if (merged.size >= limit) break
             }
             if (merged.isNotEmpty()) return Hits(merged.values.take(limit), false, typed)

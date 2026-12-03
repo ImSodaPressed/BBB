@@ -81,6 +81,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { buildConfig = true }
+    // Release lint uses an older Kotlin than the app; it isn't needed to build the APK.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
 }
 
 compose.resources {
