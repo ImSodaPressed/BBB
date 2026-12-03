@@ -13,14 +13,17 @@ final class Hooks: NSObject, IosHooks {
     private var scanner: BarcodeScanner?
     private var camera: CameraPicker?
 
+    // Kotlin calls these from button taps, so they're already on the main thread.
     func scanBarcode(callback: IosResult) {
-        guard let top = topViewController() else { return callback.failure(message: "no screen") }
-        let s = BarcodeScanner { [weak self] code, error in
-            self?.scanner = nil
-            if let code = code { callback.success(value: code) } else if let error = error { callback.failure(message: error) }
+        MainActor.assumeIsolated {
+            guard let top = topViewController() else { return callback.failure(message: "no screen") }
+            let s = BarcodeScanner { [weak self] code, error in
+                self?.scanner = nil
+                if let code = code { callback.success(value: code) } else if let error = error { callback.failure(message: error) }
+            }
+            scanner = s
+            s.present(from: top)
         }
-        scanner = s
-        s.present(from: top)
     }
 
     func startListening(oneShot: Bool, callback: IosSpeech) {
@@ -32,16 +35,19 @@ final class Hooks: NSObject, IosHooks {
     }
 
     func takePhoto(callback: IosResult) {
-        guard let top = topViewController() else { return callback.failure(message: "no screen") }
-        let c = CameraPicker { [weak self] path, error in
-            self?.camera = nil
-            if let path = path { callback.success(value: path) } else if let error = error { callback.failure(message: error) }
+        MainActor.assumeIsolated {
+            guard let top = topViewController() else { return callback.failure(message: "no screen") }
+            let c = CameraPicker { [weak self] path, error in
+                self?.camera = nil
+                if let path = path { callback.success(value: path) } else if let error = error { callback.failure(message: error) }
+            }
+            camera = c
+            c.present(from: top)
         }
-        camera = c
-        c.present(from: top)
     }
 }
 
+@MainActor
 func topViewController() -> UIViewController? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     let window = scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? scenes.first?.windows.first
@@ -52,6 +58,7 @@ func topViewController() -> UIViewController? {
 
 // MARK: - Barcode scanner (VisionKit, iOS 16+)
 
+@MainActor
 final class BarcodeScanner: NSObject, DataScannerViewControllerDelegate {
     private let done: (String?, String?) -> Void
     private var finished = false
@@ -113,6 +120,7 @@ final class BarcodeScanner: NSObject, DataScannerViewControllerDelegate {
 
 // MARK: - Camera (meal photos)
 
+@MainActor
 final class CameraPicker: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     private let done: (String?, String?) -> Void
     private static let maxPx: CGFloat = 1280
