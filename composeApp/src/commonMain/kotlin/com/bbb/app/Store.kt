@@ -1,0 +1,49 @@
+package com.bbb.app
+
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+
+val AppJson = Json { ignoreUnknownKeys = true; encodeDefaults = false; coerceInputValues = true }
+
+/** Saves everything on the phone. Sync (Sync.kt) copies a share of it to the cloud for your brother. */
+class Store {
+    private fun <T> load(key: String, ser: KSerializer<T>, fallback: T): T = try {
+        KeyValue.get(key)?.let { AppJson.decodeFromString(ser, it) } ?: fallback
+    } catch (e: Exception) {
+        logError("Couldn't read saved $key", e)
+        fallback
+    }
+
+    private fun <T> save(key: String, ser: KSerializer<T>, value: T) =
+        KeyValue.put(key, AppJson.encodeToString(ser, value))
+
+    fun loadEntries() = load("entries", ListSerializer(FoodEntry.serializer()), emptyList())
+    fun saveEntries(list: List<FoodEntry>) = save("entries", ListSerializer(FoodEntry.serializer()), list)
+
+    fun loadProfile() = load("profile", Profile.serializer(), Profile())
+    fun saveProfile(p: Profile) = save("profile", Profile.serializer(), p)
+
+    fun loadMeals() = load("meals", ListSerializer(SavedMeal.serializer()), emptyList())
+    fun saveMeals(list: List<SavedMeal>) = save("meals", ListSerializer(SavedMeal.serializer()), list)
+
+    fun loadPicks() = load("picks", ListSerializer(Pick.serializer()), emptyList())
+    fun savePicks(list: List<Pick>) = save("picks", ListSerializer(Pick.serializer()), list)
+
+    fun loadWorkouts() = load("workouts", ListSerializer(Workout.serializer()), emptyList())
+    fun saveWorkouts(list: List<Workout>) = save("workouts", ListSerializer(Workout.serializer()), list)
+
+    fun loadRoutines() = load("routines", ListSerializer(Routine.serializer()), emptyList())
+    fun saveRoutines(list: List<Routine>) = save("routines", ListSerializer(Routine.serializer()), list)
+
+    fun loadWeights() = load("weights", ListSerializer(WeighIn.serializer()), emptyList())
+    fun saveWeights(list: List<WeighIn>) = save("weights", ListSerializer(WeighIn.serializer()), list)
+
+    fun loadAccount() = load("account", Account.serializer(), Account())
+    fun saveAccount(a: Account) = save("account", Account.serializer(), a)
+
+    /** Days changed since the last successful upload. */
+    fun loadDirty() = load("dirtyDays", ListSerializer(String.serializer()), emptyList()).toSet()
+    fun saveDirty(days: Set<String>) = save("dirtyDays", ListSerializer(String.serializer()), days.sorted())
+}

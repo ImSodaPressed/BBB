@@ -1,0 +1,16 @@
+.gradle/
+build/
+*/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+tools/__pycache__/
+# downloaded at build time
+composeApp/src/commonMain/composeResources/font/*.ttf
+composeApp/src/androidMain/assets/
+iosApp/Resources/
+iosApp/BBB.xcodeproj/
+iosApp/iosApp/Info.plist
+xcuserdata/
+.DS_Store

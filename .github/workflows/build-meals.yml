@@ -1,0 +1,46 @@
+name: Build meal library
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "43 7 2 * *"   # monthly: new TheMealDB recipes
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  meals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch TheMealDB recipes and USDA SR Legacy
+        run: |
+          set -o pipefail
+          mkdir raw && cd raw
+          for l in a b c d e f g h i j k l m n o p q r s t u v w x y z; do
+            curl -sS --retry 3 "https://www.themealdb.com/api/json/v1/1/search.php?f=$l" -o "mealdb_$l.json"; sleep 0.5
+          done
+          python3 -c "
+          import json,glob
+          ms=[m for f in sorted(glob.glob('mealdb_?.json')) for m in (json.load(open(f)).get('meals') or [])]
+          json.dump(ms,open('mealdb_all.json','w')); print(len(ms),'recipes')"
+          curl -sSL --retry 3 -o sr.zip "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_json_2018-04.zip"
+          unzip -o -q sr.zip && ls -la
+      - name: Estimate nutrition for every recipe
+        run: |
+          SR=$(ls raw/*sr_legacy*.json | head -1)
+          python3 tools/build_meals.py raw/mealdb_all.json "$SR" out
+          ls -la out
+      - name: Commit meal library
+        run: |
+          gunzip -c out/meals.json.gz > composeApp/src/commonMain/composeResources/files/meals.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add composeApp/src/commonMain/composeResources/files/meals.json
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "Update meal library from TheMealDB"
+          git pull --rebase && git push
+          gh workflow run android.yml --ref main && gh workflow run ios.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

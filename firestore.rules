@@ -1,0 +1,35 @@
+rules_version = '2';
+
+// Paste this into Firebase console → Firestore Database → Rules, then Publish.
+// - You can only write your own data.
+// - Someone can read your data only if their account is in your `friends` list
+//   (you add him by typing his friend code in the app).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isFriendOf(uid) {
+      return request.auth.uid in get(/databases/$(database)/documents/users/$(uid)).data.get('friends', []);
+    }
+
+    // Friend codes: anyone signed in can look one up; only the owner can create or change theirs.
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+                    && request.resource.data.uid == request.auth.uid;
+      allow delete: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || request.auth.uid in resource.data.get('friends', []));
+      allow write: if signedIn() && request.auth.uid == uid;
+
+      match /days/{day} {
+        allow read: if signedIn() && (request.auth.uid == uid || isFriendOf(uid));
+        allow write: if signedIn() && request.auth.uid == uid;
+      }
+    }
+  }
+}

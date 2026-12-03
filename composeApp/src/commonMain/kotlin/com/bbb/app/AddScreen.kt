@@ -1,0 +1,917 @@
+package com.bbb.app
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CutCornerShape
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import coil3.compose.AsyncImage
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
+    val device = LocalDevice.current
+    var editingMeal by remember { mutableStateOf<SavedMeal?>(null) }
+    var text by rememberSaveable { mutableStateOf("") }
+    var barcode by rememberSaveable { mutableStateOf("") }
+    var showQuick by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searchedText by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    fun runSearch(text: String, exact: Boolean = false) {
+        query = text
+        searchedText = text
+        focus.clearFocus()
+        vm.search(text, exact)
+    }
+    // Type-ahead suggestions from the food/brand dictionary, after a short pause in typing.
+    val suggestions by produceState(emptyList<String>(), query, searchedText, vm.spellStatus) {
+        value = emptyList()
+        if (query.trim().length >= 2 && query != searchedText) {
+            delay(200)
+            value = vm.suggest(query)
+        }
+    }
+
+    val typing = query.isNotBlank() && query != searchedText
+
+    // listening that keeps going through pauses until Done
+    var listening by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { if (listening) device.stopListening() } }
+    fun startListening() {
+        text = ""
+        listening = true
+        device.startListening(
+            onText = { text = it },
+            onDone = { said -> listening = false; text = said; if (said.isNotBlank()) vm.describe(said) },
+            onError = { listening = false; vm.message = it },
+        )
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it; vm.live(it) },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Search or say a food…") },
+                leadingIcon = { Sprite(Sprites.SEARCH, Modifier.size(20.dp), tint = Lofi.Muted) },
+                trailingIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (vm.searching) {
+                            PixelLoader(Modifier.size(26.dp))
+                        } else if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = ""; searchedText = ""; vm.clearSearch(); vm.live("") }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                            }
+                        }
+                        IconButton(onClick = {
+                            // speech recognition spells brand names correctly for you
+                            device.hearOnce("Say a food or product name", onText = { runSearch(it) }, onError = { vm.message = it })
+                        }) {
+                            Sprite(Sprites.MIC, Modifier.size(20.dp), tint = Lofi.Peach)
+                        }
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { runSearch(query) }),
+                textStyle = MaterialTheme.typography.bodyLarge,
+            )
+        }
+
+        if (suggestions.isNotEmpty()) {
+            item {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    suggestions.take(4).forEach { s ->
+                        AssistChip(
+                            onClick = { runSearch(s) },
+                            label = { Text(s, style = MaterialTheme.typography.bodyMedium) },
+                            leadingIcon = { Sprite(Sprites.SEARCH, Modifier.size(14.dp), tint = Lofi.Muted) },
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("▸ ADDING TO", style = MaterialTheme.typography.labelLarge, color = Lofi.Muted)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Meal.entries.forEach { m ->
+                        FilterChip(
+                            selected = vm.meal == m,
+                            onClick = { vm.meal = m },
+                            label = { Text(m.label, style = MaterialTheme.typography.labelLarge) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Lofi.Peach,
+                                selectedLabelColor = Lofi.Night,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (typing && (vm.indexStatus != "ready" || vm.spellStatus != "ready")) {
+            item {
+                val text = when {
+                    vm.indexStatus == "loading" || vm.spellStatus == "loading" -> "Instant search is loading… (first open after an update takes a few seconds)"
+                    else -> "Instant search: index ${vm.indexStatus} · dictionary ${vm.spellStatus}. Press search to look online."
+                }
+                Text(text, style = MaterialTheme.typography.bodySmall, color = if (text.contains("off") || text.contains("error")) Lofi.Red else Lofi.Muted)
+            }
+        } else if (typing && vm.liveFor == query && vm.liveResults.isEmpty()) {
+            item { Text("No instant matches — press search to look online.", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted) }
+        }
+
+        if (typing && vm.liveResults.isNotEmpty()) {
+            item {
+                Column {
+                    Text("Instant matches · press search for more", style = MaterialTheme.typography.titleSmall, color = Lofi.Muted)
+                    vm.liveMatched?.let {
+                        Text("Showing matches for “$it”", style = MaterialTheme.typography.bodySmall, color = Lofi.Mint)
+                    }
+                }
+            }
+            itemsIndexed(vm.liveResults, key = { i, c -> "live_${i}_${c.barcode}" }) { _, c ->
+                SearchResultRow(c, isPick = vm.isPick(c), onClick = { vm.pickResult(c, typed = query) })
+            }
+        }
+
+        if (!typing) vm.searchedFor?.let { searched ->
+            val results = vm.searchResults
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        when {
+                            results.isNotEmpty() -> "${results.size} matches" + if (vm.searching) "…" else ""
+                            vm.searching -> "Searching…"
+                            else -> "No matches for “$searched”"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { query = ""; searchedText = ""; vm.clearSearch() }) { Text("CLOSE", style = MaterialTheme.typography.titleSmall) }
+                }
+            }
+            vm.correctedFrom?.let { typed ->
+                item {
+                    Column {
+                        Text("Showing results for “$searched”", style = MaterialTheme.typography.bodyMedium, color = Lofi.Mint)
+                        TextButton(onClick = { runSearch(typed, exact = true) }, contentPadding = PaddingValues(0.dp)) {
+                            Text("Search for “$typed” instead", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                        }
+                    }
+                }
+            }
+            if (results.isEmpty() && !vm.searching) {
+                item {
+                    Text("Try fewer or different words, scan the barcode, or use Quick add.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            itemsIndexed(results, key = { i, c -> "search_${i}_${c.fdcId}" }) { _, c ->
+                SearchResultRow(c, isPick = vm.isPick(c), onClick = { vm.pickResult(c, typed = searchedText) })
+            }
+        }
+
+        item {
+            PixelPanel(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Say or type what you're eating", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "e.g. “2 large eggs, a slice of toast and a cup of orange juice for breakfast”",
+                        style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
+                    )
+                    PixelButton(
+                        text = if (listening) "Done · listening…" else "Speak",
+                        icon = Sprites.MIC,
+                        modifier = Modifier.fillMaxWidth(),
+                        color = if (listening) Lofi.Pink else Lofi.Peach,
+                        onClick = {
+                            if (listening) device.stopListening() else startListening()
+                            }
+                        },
+                    )
+                    if (listening) {
+                        Text("Say the whole meal, pauses are fine. Tap Done when you're finished.",
+                            style = MaterialTheme.typography.bodySmall, color = Lofi.Pink)
+                    }
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        label = { Text("What are you eating?") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        textStyle = MaterialTheme.typography.bodyLarge,
+                    )
+                    PixelButton("Look up nutrition", onClick = { vm.describe(text) }, enabled = text.isNotBlank(), color = Lofi.Mint)
+                }
+            }
+        }
+
+        if (vm.review.isNotEmpty()) {
+            item {
+                // these foods as one meal ("Sandwich") — named, grouped on Today, and saved for next time
+                PixelPanel(Modifier.fillMaxWidth(), fill = Lofi.PanelHi) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Switch(checked = vm.reviewGroupName != null, onCheckedChange = { on ->
+                                vm.reviewGroupName = if (on) (vm.reviewGroupName ?: "My meal") else null
+                            })
+                            Spacer(Modifier.width(10.dp))
+                            Text("Group as one meal", style = MaterialTheme.typography.bodyLarge)
+                        }
+                        vm.reviewGroupName?.let { name ->
+                            OutlinedTextField(
+                                value = name,
+                                onValueChange = { vm.reviewGroupName = it },
+                                label = { Text("Meal name") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                textStyle = MaterialTheme.typography.bodyLarge,
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Switch(checked = vm.reviewSaveMeal, onCheckedChange = { vm.reviewSaveMeal = it })
+                                Spacer(Modifier.width(10.dp))
+                                Text("Save to My Meals", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            MealPhotoPicker(photo = vm.reviewPhoto, onPhoto = { vm.reviewPhoto = it }, onError = { vm.message = it })
+                        }
+                    }
+                }
+            }
+            item {
+                Column {
+                    Text("Check before adding", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Nutrition from USDA FoodData Central. Tap the food name to pick a better match, or fix the grams.",
+                        style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
+                    )
+                }
+            }
+            itemsIndexed(vm.review) { i, r ->
+                ReviewCard(
+                    item = r,
+                    onSelect = { choice -> vm.selectCandidate(i, choice) },
+                    onGrams = { vm.setReviewGrams(i, it) },
+                    onRemove = { vm.removeReview(i) },
+                    onSplit = { vm.splitReview(i) },
+                    onEdit = { vm.editReview(i, it) },
+                    onEditPick = { text, c -> vm.editReviewPick(i, text, c) },
+                    isPick = { vm.isPick(it) },
+                    search = { vm.quickSearch(it) },
+                    onPickNew = { c -> vm.useNewCandidate(i, c) },
+                )
+            }
+            item {
+                val t = vm.reviewTotal()
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Total: ${t.shortText()}", style = MaterialTheme.typography.bodyLarge, color = Lofi.Peach)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PixelButton("Clear", onClick = { vm.review.clear(); vm.reviewPhoto = null }, outlined = true, color = Lofi.Muted)
+                        PixelButton(
+                            vm.reviewGroupName?.takeIf { it.isNotBlank() }?.let { "Add $it" } ?: "Add all to ${vm.meal.label}",
+                            onClick = { vm.commitReview() },
+                            enabled = vm.review.any { it.candidate != null && it.grams != null },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            PixelButton("Meal ideas that fit your macros", onClick = onIdeas, icon = Sprites.BULB, color = Lofi.Butter, modifier = Modifier.fillMaxWidth())
+        }
+        item {
+            PixelPanel(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Scan a barcode", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Looks the product up in Open Food Facts, then USDA branded foods as a backup.",
+                        style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
+                    )
+                    PixelButton("Scan barcode", icon = Sprites.CAMERA, onClick = {
+                        device.scanBarcode(
+                            onCode = { vm.scanned(it) },
+                            onError = { vm.message = "Scanner unavailable ($it). You can type the barcode number instead." },
+                        )
+                    }, modifier = Modifier.fillMaxWidth(), color = Lofi.Lavender)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = barcode,
+                            onValueChange = { v -> barcode = v.filter { it.isDigit() } },
+                            label = { Text("…or type the number") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                        )
+                        TextButton(onClick = { vm.scanned(barcode) }, enabled = barcode.length >= 6) {
+                            Text("LOOK UP", style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            PixelButton("Quick add (type it yourself)", onClick = { showQuick = true }, modifier = Modifier.fillMaxWidth(), outlined = true)
+        }
+
+        // saved meals: typing filters them; otherwise the most used show
+        val meals = vm.savedMeals.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+            .sortedByDescending { it.lastUsed }.take(if (typing) 3 else 8)
+        if (meals.isNotEmpty()) {
+            item { Text("▸ MY MEALS", style = MaterialTheme.typography.titleMedium, color = Lofi.Muted) }
+            items(meals, key = { "meal_${it.id}" }) { m ->
+                FoodRow(
+                    name = "🍽 ${m.name}",
+                    imageUrl = m.photo?.let { photoUri(it) } ?: m.items.firstNotNullOfOrNull { it.first.imageUrl },
+                    subtitle = "${m.items.size} items · ${m.totals.kcal.roundToInt()} kcal · " +
+                        m.items.joinToString(", ") { it.first.name }.take(60),
+                    onClick = { vm.addSavedMeal(m) },
+                    trailing = {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("+ ADD", style = MaterialTheme.typography.titleSmall, color = Lofi.Peach)
+                            TextButton(onClick = { editingMeal = m }) { Text("✎ edit", style = MaterialTheme.typography.labelMedium, color = Lofi.Lavender) }
+                        }
+                    },
+                )
+            }
+        }
+
+        val recents = vm.recentFoods()
+        if (recents.isNotEmpty()) {
+            item { Text("▸ RECENT", style = MaterialTheme.typography.titleMedium, color = Lofi.Muted) }
+            items(recents, key = { "recent_${it.id}" }) { e ->
+                FoodRow(
+                    name = e.name,
+                    imageUrl = e.imageUrl,
+                    subtitle = (if (e.manual) "" else "${fmt(e.grams)} g · ") + "${e.totals.kcal.roundToInt()} kcal",
+                    onClick = { vm.readd(e) },
+                    trailing = { Text("+ ADD", style = MaterialTheme.typography.titleSmall, color = Lofi.Peach) },
+                )
+            }
+        }
+    }
+
+    editingMeal?.let { m ->
+        EditMealDialog(
+            meal = m,
+            search = { vm.quickSearch(it) },
+            onSave = { vm.updateSavedMeal(it); editingMeal = null },
+            onDelete = { vm.deleteSavedMeal(m); editingMeal = null },
+            onDismiss = { editingMeal = null },
+        )
+    }
+
+    if (showQuick) {
+        QuickAddDialog(
+            onDismiss = { showQuick = false },
+            onAdd = { name, n ->
+                vm.addManual(name, n)
+                showQuick = false
+                vm.message = "+1 added to ${vm.meal.label}"
+            },
+        )
+    }
+}
+
+/** A tappable food row in a pixel panel: picture, name, details, trailing slot. */
+@Composable
+fun FoodRow(
+    name: String,
+    imageUrl: String?,
+    subtitle: String,
+    onClick: () -> Unit,
+    gtin: String? = null,
+    extra: (@Composable () -> Unit)? = null,
+    per100: Nutrients? = null,
+    trailing: @Composable () -> Unit = {},
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .pixelBox(fill = Lofi.Panel, pixel = 2.dp)
+            .clickable(onClick = onClick)
+            .padding(start = 8.dp, top = 8.dp, end = 12.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FoodThumb(name, imageUrl, gtin, per100 = per100)
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Lofi.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            extra?.invoke()
+        }
+        trailing()
+    }
+}
+
+@Composable
+private fun SearchResultRow(c: FoodCandidate, isPick: Boolean = false, onClick: () -> Unit) {
+    val branded = c.source.endsWith("Branded") || c.source == "Open Food Facts"
+    FoodRow(
+        name = c.name,
+        imageUrl = c.imageUrl,
+        gtin = c.gtin,
+        per100 = c.per100,
+        subtitle = (if (!c.brand.isNullOrBlank()) "${c.brand} · " else "") +
+            "P ${fmt(c.per100.protein)} · C ${fmt(c.per100.carbs)} · F ${fmt(c.per100.fat)} /100g",
+        onClick = onClick,
+        extra = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isPick) Text("♥ YOUR PICK", style = MaterialTheme.typography.labelSmall, color = Lofi.Pink)
+                Text(
+                    if (branded) "★ BRAND PRODUCT" else "◆ GENERIC FOOD",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (branded) Lofi.Lavender else Lofi.Mint,
+                )
+            }
+        },
+        trailing = {
+            Column(horizontalAlignment = Alignment.End) {
+                Text("${c.per100.kcal.roundToInt()}", style = MaterialTheme.typography.titleMedium, color = Lofi.Peach)
+                Text("kcal/100g", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
+            }
+        },
+    )
+}
+
+/**
+ * Saved-meal editor: rename, change grams, remove foods, add foods (instant matches as you type),
+ * or delete the meal.
+ */
+@Composable
+private fun EditMealDialog(
+    meal: SavedMeal,
+    search: suspend (String) -> List<FoodCandidate>,
+    onSave: (SavedMeal) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf(meal.name) }
+    val items = remember { mutableStateListOf<Pair<FoodCandidate, String>>().apply { addAll(meal.items.map { it.first to fmt(it.second) }) } }
+    var adding by remember { mutableStateOf("") }
+    var matches by remember { mutableStateOf<List<FoodCandidate>>(emptyList()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    LaunchedEffect(adding) {
+        if (adding.trim().length < 2) { matches = emptyList(); return@LaunchedEffect }
+        delay(150)
+        matches = runCatching { search(adding.trim()) }.getOrDefault(emptyList()).take(8)
+    }
+    val total = items.fold(Nutrients.ZERO) { a, (c, g) -> a + c.per100.forGrams(g.toDoubleOrNull() ?: 0.0) }
+    val valid = name.isNotBlank() && items.isNotEmpty() && items.all { (it.second.toDoubleOrNull() ?: 0.0) > 0 }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        containerColor = Lofi.Panel,
+        title = { Text("Edit meal") },
+        text = {
+            Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Meal name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Total: ${total.shortText()}", style = MaterialTheme.typography.bodyLarge, color = Lofi.Peach)
+                for (i in items.indices) {
+                    val (c, g) = items[i]
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FoodThumb(c.name, c.imageUrl, c.gtin, size = 44.dp, per100 = c.per100)
+                        Column(Modifier.weight(1f)) {
+                            Text(c.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                            c.brand?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Lofi.Lavender) }
+                            Text("${c.per100.forGrams(g.toDoubleOrNull() ?: 0.0).kcal.roundToInt()} kcal", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
+                        }
+                        OutlinedTextField(
+                            value = g,
+                            onValueChange = { v -> items[i] = c to v.filter { it.isDigit() || it == '.' }.take(6) },
+                            label = { Text("g") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.width(86.dp),
+                        )
+                        IconButton(onClick = { items.removeAt(i) }) { Icon(Icons.Filled.Close, contentDescription = "Remove ${c.name}") }
+                    }
+                }
+                Text("Add a food", style = MaterialTheme.typography.titleSmall, color = Lofi.Muted)
+                OutlinedTextField(value = adding, onValueChange = { adding = it }, placeholder = { Text("e.g. banana") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                matches.forEach { c ->
+                    SearchResultRow(c, onClick = {
+                        val g = c.portions.firstOrNull { it.label.startsWith("1 serving") && it.grams > 0 }?.grams ?: 100.0
+                        items += c to fmt(g)
+                        adding = ""
+                    })
+                }
+                TextButton(onClick = { confirmDelete = true }) { Text("DELETE THIS MEAL", color = Lofi.Pink) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = { onSave(meal.copy(name = name.trim(), items = items.map { it.first to it.second.toDouble() })) }) {
+                Text("SAVE", color = if (valid) Lofi.Peach else Lofi.Muted)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = Lofi.Muted) } },
+    )
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = Lofi.Panel,
+            title = { Text("Delete “${meal.name}”?") },
+            text = { Text("It's removed from My Meals. Meals you already logged stay.") },
+            confirmButton = { TextButton(onClick = onDelete) { Text("DELETE", color = Lofi.Pink) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("CANCEL", color = Lofi.Muted) } },
+        )
+    }
+}
+
+/**
+ * "Take a photo of this meal": opens the phone's camera app (no camera permission needed), then
+ * shows the photo with Retake / Remove. The photo is shrunk before it's kept.
+ */
+@Composable
+private fun MealPhotoPicker(photo: String?, onPhoto: (String?) -> Unit, onError: (String) -> Unit) {
+    val device = LocalDevice.current
+    fun take() = device.takePhoto(onPath = { onPhoto(it) }, onError = onError)
+    if (photo == null) {
+        PixelButton("📷 Take a photo of this meal", onClick = { take() }, modifier = Modifier.fillMaxWidth(), outlined = true, color = Lofi.Lavender)
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AsyncImage(
+                model = photoUri(photo),
+                contentDescription = "Meal photo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(112.dp).clip(CutCornerShape(4.dp)),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                Text("Meal photo", style = MaterialTheme.typography.bodyLarge)
+                PixelButton("Retake", onClick = { take() }, modifier = Modifier.fillMaxWidth(), outlined = true, color = Lofi.Lavender)
+                PixelButton("Remove", onClick = { onPhoto(null) }, modifier = Modifier.fillMaxWidth(), outlined = true, color = Lofi.Muted)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReviewCard(
+    item: ReviewItem,
+    onSelect: (Int) -> Unit,
+    onGrams: (String) -> Unit,
+    onRemove: () -> Unit,
+    onSplit: () -> Unit,
+    onEdit: (String) -> Unit,
+    onEditPick: (String, FoodCandidate) -> Unit,
+    isPick: (FoodCandidate) -> Boolean,
+    search: suspend (String) -> List<FoodCandidate>,
+    onPickNew: (FoodCandidate) -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    var editOpen by remember { mutableStateOf(false) }
+    PixelPanel(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FoodThumb(item.candidate?.name ?: item.parsed.food, item.candidate?.imageUrl, item.candidate?.gtin, size = 72.dp, per100 = item.candidate?.per100)
+                Text("“${item.parsed.original}”", style = MaterialTheme.typography.bodyLarge, color = Lofi.Peach, modifier = Modifier.weight(1f))
+                IconButton(onClick = { editOpen = true }) { Icon(Icons.Filled.Edit, contentDescription = "Edit what was said", tint = Lofi.Lavender) }
+                IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = "Remove") }
+            }
+            if (editOpen) {
+                var text by remember { mutableStateOf(item.parsed.original) }
+                var matches by remember { mutableStateOf<List<FoodCandidate>>(emptyList()) }
+                // instant matches as you type, like the search bar (offline; the amount isn't searched)
+                LaunchedEffect(text) {
+                    delay(150)
+                    val food = SpeechParser.parseItem(text.trim())?.food ?: text
+                    matches = runCatching { search(food) }.getOrDefault(emptyList()).take(10)
+                }
+                AlertDialog(
+                    onDismissRequest = { editOpen = false },
+                    properties = DialogProperties(usePlatformDefaultWidth = false),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    title = { Text("Edit this food") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Fix the amount, brand or food. Tap a match, or LOOK UP to search everything.",
+                                style = MaterialTheme.typography.bodyMedium, color = Lofi.Muted)
+                            OutlinedTextField(
+                                value = text,
+                                onValueChange = { text = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                textStyle = MaterialTheme.typography.bodyLarge,
+                                placeholder = { Text("e.g. 1/4 cup great value green beans") },
+                            )
+                            if (matches.isNotEmpty()) {
+                                Text("Instant matches", style = MaterialTheme.typography.titleSmall, color = Lofi.Muted)
+                                Column(
+                                    Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    matches.forEach { c ->
+                                        SearchResultRow(c, isPick = isPick(c), onClick = { editOpen = false; onEditPick(text, c) })
+                                    }
+                                }
+                            } else if (text.trim().length >= 2) {
+                                Text("No instant matches. Tap LOOK UP to search online.", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(enabled = text.isNotBlank(), onClick = { editOpen = false; onEdit(text.trim()) }) {
+                            Text("LOOK UP", color = Lofi.Peach)
+                        }
+                    },
+                    dismissButton = { TextButton(onClick = { editOpen = false }) { Text("CANCEL", color = Lofi.Muted) } },
+                    containerColor = Lofi.Panel,
+                )
+            }
+            // several foods heard as one: one tap makes a card for each
+            item.split?.takeIf { it.size >= 2 }?.let { pieces ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .pixelBox(fill = Lofi.Panel, border = Lofi.Lavender, pixel = 2.dp, shadow = false)
+                        .clickable { onSplit() }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("More than one food?", style = MaterialTheme.typography.bodyMedium, color = Lofi.Lavender)
+                        Text(pieces.joinToString("  +  "), style = MaterialTheme.typography.bodyLarge)
+                    }
+                    Text("SPLIT ▸", style = MaterialTheme.typography.titleSmall, color = Lofi.Lavender)
+                }
+            }
+            val c = item.candidate
+            if (c == null) {
+                Text(item.note ?: "No match found.", color = MaterialTheme.colorScheme.error)
+            } else {
+                // tap to open the full-screen chooser
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .pixelBox(fill = Lofi.PanelHi, border = Lofi.Peach, pixel = 2.dp, shadow = false)
+                        .clickable { menuOpen = true }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(c.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (!c.brand.isNullOrBlank()) Text(c.brand, style = MaterialTheme.typography.bodyMedium, color = Lofi.Lavender, maxLines = 1)
+                    }
+                    Text("CHANGE ▸", style = MaterialTheme.typography.titleSmall, color = Lofi.Peach)
+                }
+                if (menuOpen) {
+                    MatchPicker(
+                        said = item.parsed.original,
+                        candidates = item.candidates,
+                        selected = item.selected,
+                        search = search,
+                        onPick = onSelect,
+                        onPickNew = onPickNew,
+                        onClose = { menuOpen = false },
+                    )
+                }
+                Text("Per 100 g: ${c.per100.shortText()} · ${c.source}", style = MaterialTheme.typography.bodySmall)
+                c.per100.sanityWarning()?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                if (item.portions.isNotEmpty()) {
+                    val u = item.parsed.unit
+                    val multiplier = if (u == null) item.parsed.qty else 1.0
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item.portions.forEach { p ->
+                            val label = if (multiplier != 1.0) "${fmt(multiplier)} × ${p.label}" else p.label
+                            AssistChip(
+                                onClick = { onGrams(fmt(p.grams * multiplier)) },
+                                label = { Text("$label (${fmt(p.grams * multiplier)} g)") },
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = item.gramsText,
+                    onValueChange = onGrams,
+                    label = { Text("Amount (g)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.width(160.dp),
+                )
+                item.note?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (item.warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                item.grams?.let { g ->
+                    Text("= ${c.per100.forGrams(g).shortText()}", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PortionDialog(
+    food: FoodCandidate,
+    initialGrams: Double,
+    meal: Meal,
+    onDismiss: () -> Unit,
+    onConfirm: (FoodCandidate, Double) -> Unit,
+) {
+    var grams by remember(food) { mutableStateOf(fmt(initialGrams)) }
+    var editing by remember(food) { mutableStateOf(false) }
+    var kcal by remember(food) { mutableStateOf("") }
+    var protein by remember(food) { mutableStateOf("") }
+    var carbs by remember(food) { mutableStateOf("") }
+    var fat by remember(food) { mutableStateOf("") }
+
+    val g = grams.num()?.takeIf { it > 0 }
+    // When correcting, the user types the values for the amount eaten (e.g. one serving from the label).
+    val per100 = if (editing && g != null) {
+        Nutrients(
+            (kcal.num() ?: 0.0) * 100 / g, (protein.num() ?: 0.0) * 100 / g,
+            (carbs.num() ?: 0.0) * 100 / g, (fat.num() ?: 0.0) * 100 / g,
+        )
+    } else food.per100
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                FoodThumb(food.name, food.imageUrl, food.gtin, size = 140.dp, per100 = food.per100)
+                Text(food.displayName, style = MaterialTheme.typography.titleMedium)
+            }
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Source: ${food.source}" + (food.barcode?.let { " · barcode $it" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text("Per 100 g: ${per100.shortText()}", style = MaterialTheme.typography.bodySmall)
+                per100.sanityWarning()?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                Text("Portion", style = MaterialTheme.typography.labelLarge)
+                food.portions.forEach { p ->
+                    TextButton(onClick = { grams = fmt(p.grams) }) { Text("${p.label} — ${fmt(p.grams)} g") }
+                }
+                OutlinedTextField(
+                    value = grams,
+                    onValueChange = { grams = it },
+                    label = { Text("Amount eaten (g)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                if (g != null) {
+                    Text("This amount: ${per100.forGrams(g).shortText()}", fontWeight = FontWeight.SemiBold)
+                    Micros.summary(Micros.scale(food.extra, g))?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Lofi.Muted) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(
+                        checked = editing,
+                        onCheckedChange = { on ->
+                            if (on && g != null) {
+                                val n = food.per100.forGrams(g)
+                                kcal = fmt(n.kcal); protein = fmt(n.protein); carbs = fmt(n.carbs); fat = fmt(n.fat)
+                            }
+                            editing = on
+                        },
+                        enabled = g != null,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Correct values to match the label", style = MaterialTheme.typography.bodyMedium)
+                }
+                if (editing) {
+                    Text("Enter the numbers for ${grams} g:", style = MaterialTheme.typography.bodySmall)
+                    NumberField("Calories (kcal)", kcal) { kcal = it }
+                    NumberField("Protein (g)", protein) { protein = it }
+                    NumberField("Carbs (g)", carbs) { carbs = it }
+                    NumberField("Fat (g)", fat) { fat = it }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = g != null,
+                onClick = { onConfirm(food.copy(per100 = per100, source = if (editing) "${food.source} (corrected)" else food.source), g!!) },
+            ) { Text("Add to ${meal.label}") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun NumberField(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun QuickAddDialog(onDismiss: () -> Unit, onAdd: (String, Nutrients) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var kcal by remember { mutableStateOf("") }
+    var protein by remember { mutableStateOf("") }
+    var carbs by remember { mutableStateOf("") }
+    var fat by remember { mutableStateOf("") }
+    val k = kcal.num()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Quick add") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                NumberField("Calories (kcal)", kcal) { kcal = it }
+                NumberField("Protein (g)", protein) { protein = it }
+                NumberField("Carbs (g)", carbs) { carbs = it }
+                NumberField("Fat (g)", fat) { fat = it }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = k != null && k >= 0, onClick = {
+                onAdd(name, Nutrients(k ?: 0.0, protein.num() ?: 0.0, carbs.num() ?: 0.0, fat.num() ?: 0.0))
+            }) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

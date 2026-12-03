@@ -1,0 +1,42 @@
+name: Build search data
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 1 * *"   # monthly refresh from Open Food Facts
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dictionary and product index from Open Food Facts
+        run: |
+          set -o pipefail
+          UA="BBB/1.0 (search data build)"
+          curl -sSL -A "$UA" -o categories.json https://static.openfoodfacts.org/data/taxonomies/categories.json
+          curl -sSL -A "$UA" https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz \
+            | gunzip -c | python3 tools/build_data.py categories.json out 120000
+          ls -la out
+      - name: Commit dictionary
+        run: |
+          gunzip -c out/vocab.tsv.gz > composeApp/src/commonMain/composeResources/files/vocab.tsv
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add composeApp/src/commonMain/composeResources/files/vocab.tsv
+          git diff --cached --quiet || git commit -m "Update search dictionary from Open Food Facts"
+          git push
+      - name: Publish product index (release "search-data")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view search-data >/dev/null 2>&1 || gh release create search-data --title "Search data (product index)" --notes "Built monthly from Open Food Facts. Used by the Android and iOS builds." --latest=false
+          gh release upload search-data out/products.db.gz --clobber
+      - name: Rebuild the app with the new data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run android.yml --ref main && gh workflow run ios.yml --ref main
