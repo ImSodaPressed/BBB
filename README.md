@@ -72,6 +72,21 @@ You need the paid Apple Developer account for this part. Do these steps once, fr
 
 Without the secrets, the iOS workflow still checks that the iPhone app builds, but doesn't upload anything.
 
+## Try the iPhone version without an iPhone
+
+[Appetize.io](https://appetize.io) runs an iPhone simulator in your web browser. The free plan gives 30 minutes a month, in sessions of up to 3 minutes.
+Every push to `main` makes a simulator build. It also checks on GitHub that the app starts without crashing.
+
+**Upload by hand:**
+1. **Actions → iOS →** the latest run on `main` → **Artifacts → BBB-simulator-for-Appetize**. Download it and unzip it once. Inside are `BBB-simulator.zip` and a launch screenshot.
+2. Upload `BBB-simulator.zip` (don't unzip it) at <https://appetize.io/upload>, choose iOS, and open the link it gives you.
+
+**Or automatically:** in Appetize, go to Account → API token and create a token. Add it in GitHub as the secret `APPETIZE_API_TOKEN`.
+The next run on `main` uploads the build and prints the link in the **Send to Appetize** step. Save the key from that link as the repository *variable* `APPETIZE_PUBLIC_KEY`, so later builds update the same link instead of making new ones.
+
+What a simulator can't do: it has no camera, so barcode scanning and meal photos won't work, and voice input may not work.
+Everything else does, including creating an account and syncing with a real phone.
+
 ## 4. Connect your two phones
 
 1. Each of you opens **Bros → Create account** (name, email, password).
