@@ -91,7 +91,7 @@ fun BrosScreen(vm: MainViewModel, onGoSettings: () -> Unit) {
                     item {
                         PixelPanel(Modifier.fillMaxWidth(), border = Lofi.Peach) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Set up your profile so your brother sees your calorie goal.", style = MaterialTheme.typography.bodyMedium)
+                                Text("Set up your profile so ${vm.broName ?: "your brother"} sees your calorie goal.", style = MaterialTheme.typography.bodyMedium)
                                 PixelButton("Open setup", onClick = onGoSettings)
                             }
                         }
@@ -174,11 +174,12 @@ private fun YourCodeCard(vm: MainViewModel) {
                     Text(account.code.ifBlank { "……" }, style = MaterialTheme.typography.headlineMedium, color = Lofi.Peach)
                 }
                 PixelButton("Copy", outlined = true, color = Lofi.Peach, enabled = account.code.isNotBlank(),
-                    onClick = { clipboard.setText(AnnotatedString(account.code)); vm.message = "Copied ${account.code}. Text it to your brother." })
+                    onClick = { clipboard.setText(AnnotatedString(account.code)); vm.message = "Copied ${account.code}. Text it to ${vm.broName ?: "your brother"}." })
             }
-            Text("Send this to your brother. Then type his code below.", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+            val bro = vm.broName
+            Text(if (bro != null) "Your code, in case $bro needs it again." else "Send this to your brother. Then type in the code from his app.", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(code, { code = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(6) }, label = { Text("His code") },
+                OutlinedTextField(code, { code = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(6) }, label = { Text(if (bro != null) "Add another code" else "Brother's code") },
                     singleLine = true, modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
                 PixelButton("Add", enabled = code.length == 6, color = Lofi.Lavender, onClick = { vm.addFriend(code); code = "" })
@@ -215,20 +216,10 @@ private fun ago(t: Long): String {
 
 @Composable
 private fun AccountCard(vm: MainViewModel) {
-    var renaming by remember { mutableStateOf(false) }
-    var name by remember(vm.account.name) { mutableStateOf(vm.account.name) }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Signed in as ${vm.account.name.ifBlank { "you" }} (${vm.account.email})", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
-        if (renaming) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.weight(1f))
-                PixelButton("Save", onClick = { vm.rename(name); renaming = false })
-            }
-        }
-        Row {
-            TextButton(onClick = { renaming = !renaming }) { Text("CHANGE NAME", style = MaterialTheme.typography.labelLarge, color = Lofi.Lavender) }
-            TextButton(onClick = { vm.signOut() }) { Text("SIGN OUT", style = MaterialTheme.typography.labelLarge, color = Lofi.Muted) }
-        }
+        Text("Signed in as ${vm.account.name.ifBlank { "you" }} (${vm.account.email}). Change your name in Setup.",
+            style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+        TextButton(onClick = { vm.signOut() }) { Text("SIGN OUT", style = MaterialTheme.typography.labelLarge, color = Lofi.Muted) }
     }
 }
 
@@ -236,12 +227,12 @@ private fun AccountCard(vm: MainViewModel) {
 
 @Composable
 private fun FriendSection(vm: MainViewModel, f: MainViewModel.Friend) {
-    val name = f.name.ifBlank { "Your brother" }
+    val name = f.name.trim().ifBlank { "Your brother" }
     when {
         f.waiting -> PixelPanel(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(name.uppercase(), style = MaterialTheme.typography.titleMedium, color = Him)
-                Text("Waiting for $name to add your code ${vm.account.code}. You'll see his progress as soon as he does.",
+                Text("Waiting for $name to add your code ${vm.account.code}. You'll see $name's progress as soon as $name does.",
                     style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { vm.removeFriend(f.uid) }) { Text("REMOVE", style = MaterialTheme.typography.labelLarge, color = Lofi.Muted) }
             }
@@ -262,7 +253,7 @@ private fun FriendProgress(vm: MainViewModel, f: MainViewModel.Friend, name: Str
     val metric = vm.profile.metric
     val today = today()
     val mine = vm.myDays()
-    val first = name.substringBefore(' ')
+    val first = name
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // header
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
@@ -501,7 +492,7 @@ private fun FriendWorkouts(f: MainViewModel.Friend, first: String, metric: Boole
                 Text(if (showAll) "SHOW LESS" else "SHOW ALL ${ws.size}", style = MaterialTheme.typography.labelLarge, color = Him)
             }
             if (prs.isNotEmpty()) {
-                Text("★ HIS BEST LIFTS (6 WEEKS)", style = MaterialTheme.typography.titleSmall, color = Lofi.Peach, modifier = Modifier.padding(top = 6.dp))
+                Text("★ ${first.uppercase()}'S BEST LIFTS (6 WEEKS)", style = MaterialTheme.typography.titleSmall, color = Lofi.Peach, modifier = Modifier.padding(top = 6.dp))
                 prs.sortedByDescending { it.e1rm }.take(6).forEach { r ->
                     Row {
                         Text(r.exercise, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))

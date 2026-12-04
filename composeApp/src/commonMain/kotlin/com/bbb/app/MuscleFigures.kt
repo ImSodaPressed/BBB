@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
@@ -187,16 +189,27 @@ private fun muscleAt(ch: Char?): Muscle? = ch?.let { MUSCLE_OF[it.uppercaseChar(
 
 private fun Color.darker(f: Float = 0.72f) = Color(red * f, green * f, blue * f, alpha)
 
-/** Heat levels by weekly sets (fractional). 10–20 a week is the usual target for growth. */
+/**
+ * Smooth "how worked is it" scale by weekly sets (fractional): dull grey when untouched, then
+ * brighter and warmer as sets add up, glowing gold by 20+. Brighter always means more work,
+ * so you can read it without a key. 10–20 sets a week is the usual target for growth.
+ */
 private val HEAT = listOf(
-    0.0 to Color(0xFF3A4064),   // resting
-    0.5 to Color(0xFF4FB3BF),   // a little
-    4.0 to Color(0xFFF2D35B),   // warming up
-    10.0 to Color(0xFFF08A3C),  // on target
-    20.0 to Color(0xFFE2445C),  // a lot
+    0.0 to Color(0xFF3A3F5A),   // untouched: dull suit grey
+    1.0 to Color(0xFF5E3F52),   // a set or two: faint ember
+    5.0 to Color(0xFFB5413A),   // some work: red
+    10.0 to Color(0xFFF0602E),  // on target: bright red-orange
+    15.0 to Color(0xFFFF8F2E),  // lots: orange
+    20.0 to Color(0xFFFFC94A),  // maxed out: glowing gold
 )
 
-fun heatColor(sets: Double): Color = HEAT.last { sets >= it.first }.second
+fun heatColor(sets: Double): Color {
+    if (sets <= HEAT.first().first) return HEAT.first().second
+    if (sets >= HEAT.last().first) return HEAT.last().second
+    val i = HEAT.indexOfLast { it.first <= sets }
+    val (x0, c0) = HEAT[i]; val (x1, c1) = HEAT[i + 1]
+    return lerp(c0, c1, ((sets - x0) / (x1 - x0)).toFloat())
+}
 
 @Composable
 fun AstronautFigure(sets: Map<Muscle, Double>, back: Boolean, modifier: Modifier = Modifier) {
@@ -261,19 +274,23 @@ fun WeeklyMuscles(mine: Map<Muscle, Double>, him: Pair<String, Map<Muscle, Doubl
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 PersonFigures("You", Lofi.Peach, mine, Modifier.weight(1f))
-                if (him != null) PersonFigures(him.first.substringBefore(' ').ifBlank { "Him" }, Lofi.Lavender, him.second, Modifier.weight(1f))
+                if (him != null) PersonFigures(him.first.trim().ifBlank { "Brother" }, Lofi.Lavender, him.second, Modifier.weight(1f))
             }
-            // legend
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf("0" to 0.0, "1–3" to 1.0, "4–9" to 4.0, "10–19" to 10.0, "20+" to 20.0).forEach { (label, v) ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Canvas(Modifier.size(10.dp)) { drawRect(heatColor(v)) }
-                        Text(label, style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
-                    }
+            // one smooth bar: dull = rested, bright = worked hard
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+                    val steps = 40
+                    val w = size.width / steps
+                    for (i in 0 until steps) drawRect(heatColor(i * 20.0 / (steps - 1)), Offset(i * w, 0f), Size(w + 0.5f, size.height))
+                }
+                Row {
+                    Text("rested", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted, modifier = Modifier.weight(1f))
+                    Text("10 sets", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                    Text("20+ sets", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
                 }
             }
-            Text("Sets per muscle this week. Helper muscles count half (bench press = 1 chest, ½ shoulders, ½ triceps). " +
-                "10–20 a week is the usual target. Resets every Monday.",
+            Text("Brighter = worked more this week. Helper muscles count half a set (bench press = 1 chest, ½ shoulders, ½ triceps). " +
+                "10–20 sets a week is the usual target. Resets every Monday.",
                 style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
             TextButton(onClick = { showNumbers = !showNumbers }, modifier = Modifier.padding(0.dp)) {
                 Text(if (showNumbers) "HIDE NUMBERS" else "SHOW SETS PER MUSCLE", style = MaterialTheme.typography.labelLarge, color = Lofi.Peach)
@@ -282,7 +299,7 @@ fun WeeklyMuscles(mine: Map<Muscle, Double>, him: Pair<String, Map<Muscle, Doubl
                 Row {
                     Text("", modifier = Modifier.weight(1f))
                     Text("YOU", style = MaterialTheme.typography.labelMedium, color = Lofi.Peach, modifier = Modifier.width(52.dp), textAlign = TextAlign.End)
-                    if (him != null) Text(him.first.substringBefore(' ').uppercase().take(6), style = MaterialTheme.typography.labelMedium,
+                    if (him != null) Text(him.first.trim().uppercase().take(6), style = MaterialTheme.typography.labelMedium,
                         color = Lofi.Lavender, modifier = Modifier.width(60.dp), textAlign = TextAlign.End)
                 }
                 Muscle.entries.forEach { m ->

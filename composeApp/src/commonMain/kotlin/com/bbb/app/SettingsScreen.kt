@@ -120,6 +120,11 @@ fun SettingsScreen(vm: MainViewModel, onSaved: () -> Unit) {
             }
         }
 
+        // your account name: what your brother sees on his Bros tab and in messages
+        if (vm.account.signedIn) {
+            item { AccountNameCard(vm) }
+        }
+
         // Android only: send your brother a note that pops up in his iPhone app (one way)
         if (platformName == "Android" && vm.account.signedIn) {
             item { MessageBroCard(vm) }
@@ -340,15 +345,16 @@ private fun MessageBroCard(vm: MainViewModel) {
     var text by remember { mutableStateOf("") }
     PixelPanel(Modifier.fillMaxWidth(), border = Lofi.Lavender) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("MESSAGE YOUR BROTHER", style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender)
+            Text("MESSAGE ${(vm.broName ?: "your brother").uppercase()}", style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender)
             if (bros.isEmpty()) {
-                Text("Once you've both added each other's codes on the Bros tab, you can send him a message here. " +
-                    "It pops up in his app.", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                val n = vm.broName ?: "your brother"
+                Text("Once you've both added each other's codes on the Bros tab, you can send $n a message here. " +
+                    "It pops up in $n's app.", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
                 return@Column
             }
             val bro = bros.first()
-            val name = bro.name.substringBefore(' ').ifBlank { "your brother" }
-            Text("Pops up in $name's app the next time it checks (within 30 seconds while he has it open).",
+            val name = bro.name.trim().ifBlank { "your brother" }
+            Text("Pops up in $name's app the next time it checks (within 30 seconds while $name has it open).",
                 style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
             OutlinedTextField(
                 value = text, onValueChange = { text = it.take(300) },
@@ -371,6 +377,30 @@ private fun MessageBroCard(vm: MainViewModel) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AccountNameCard(vm: MainViewModel) {
+    var name by remember(vm.account.name) { mutableStateOf(vm.account.name) }
+    val changed = name.trim().isNotEmpty() && name.trim() != vm.account.name
+    PixelPanel(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("ACCOUNT NAME", style = MaterialTheme.typography.titleMedium, color = Lofi.Peach)
+            Text("What ${vm.broName ?: "your brother"} sees for you on the Bros tab and in messages.",
+                style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it.take(30) }, singleLine = true,
+                    label = { Text("Your name") }, modifier = Modifier.weight(1f),
+                )
+                PixelButton("Save", enabled = changed, onClick = {
+                    vm.rename(name)
+                    vm.message = "Name saved. ${vm.broName ?: "Your brother"} will see \"${name.trim()}\" within a minute."
+                })
+            }
+            Text("Signed in as ${vm.account.email}", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
         }
     }
 }

@@ -837,7 +837,8 @@ class MainViewModel {
         profileDirty = true
         viewModelScope.launch {
             pushNow()
-            message = if (syncError == null) "Sent. It pops up on his phone the next time his app checks."
+            val to = friends.firstOrNull { it.uid == toUid }?.name?.ifBlank { null } ?: broName ?: "your brother"
+            message = if (syncError == null) "Sent to $to. It pops up in $to's app the next time it checks."
             else "Saved, but not sent yet: $syncError It'll go out on the next sync."
         }
     }
@@ -973,6 +974,11 @@ class MainViewModel {
         fun day(d: String): DayShare? = days.firstOrNull { it.date == d }
     }
 
+    /** The name your brother chose when he signed up (from his profile or his friend code); null until you've added his code. */
+    val broName: String?
+        get() = (friends.firstOrNull { it.name.isNotBlank() }?.name
+            ?: account.friendNames.values.firstOrNull { it.isNotBlank() })?.trim()?.ifBlank { null }
+
     var friends by mutableStateOf<List<Friend>>(emptyList())
         private set
     var friendsLoading by mutableStateOf(false)
@@ -993,7 +999,8 @@ class MainViewModel {
                         profileDirty = true
                         pushNow()
                         refreshFriends()
-                        message = "Added ${found.second.ifBlank { "your brother" }}. Once he adds your code (${account.code}), you'll see each other's progress."
+                        val n = found.second.ifBlank { "your brother" }
+                        message = "Added $n. Once $n adds your code (${account.code}), you'll see each other's progress."
                     }
                 }
             } catch (e: Exception) {
