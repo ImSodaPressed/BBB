@@ -71,7 +71,7 @@ final class BarcodeScanner: NSObject, DataScannerViewControllerDelegate {
             return finish(nil, "this iPhone can't scan barcodes (needs iOS 16 and a newer camera)")
         }
         guard DataScannerViewController.isAvailable else {
-            return finish(nil, "camera access is off for BBB. Turn it on in Settings → BBB → Camera")
+            return finish(nil, "camera access is off for BrokeBackBrothers. Turn it on in Settings → BrokeBackBrothers → Camera")
         }
         let vc = DataScannerViewController(
             recognizedDataTypes: [.barcode(symbologies: [.ean13, .ean8, .upce])],
@@ -183,11 +183,11 @@ final class SpeechListener {
         SFSpeechRecognizer.requestAuthorization { status in
             DispatchQueue.main.async {
                 guard status == .authorized else {
-                    return self.fail("Speech recognition is off for BBB. Turn it on in Settings → BBB.")
+                    return self.fail("Speech recognition is off for BrokeBackBrothers. Turn it on in Settings → BrokeBackBrothers.")
                 }
                 AVAudioSession.sharedInstance().requestRecordPermission { granted in
                     DispatchQueue.main.async {
-                        if granted { self.begin() } else { self.fail("Microphone access is off for BBB. Turn it on in Settings → BBB.") }
+                        if granted { self.begin() } else { self.fail("Microphone access is off for BrokeBackBrothers. Turn it on in Settings → BrokeBackBrothers.") }
                     }
                 }
             }

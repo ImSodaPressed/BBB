@@ -14,7 +14,7 @@
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="BBB"
+        android:label="BrokeBackBrothers"
         android:theme="@style/Theme.BBB">
 
         <!-- Downloads the barcode scanner module when the app is installed -->

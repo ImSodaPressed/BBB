@@ -71,15 +71,22 @@ fun BrosScreen(vm: MainViewModel, onGoSettings: () -> Unit) {
             NightBanner(height = 110.dp) {
                 Column(Modifier.padding(16.dp)) {
                     Text("BROS", style = MaterialTheme.typography.headlineSmall, color = Lofi.Cream)
-                    Text("side by side progress", style = MaterialTheme.typography.bodyLarge, color = Lofi.Muted)
+                    Text("ride together, grow together", style = MaterialTheme.typography.bodyLarge, color = Lofi.Muted)
                 }
             }
+        }
+        // who's been working what this week (resets Monday)
+        item {
+            val start = MuscleMap.weekStart(today()).toString()
+            val mine = MuscleMap.weeklySets(vm.workouts.filter { it.date >= start })
+            val bro = vm.friends.firstOrNull { !it.waiting && it.error == null }
+            val his = bro?.let { f -> f.name to MuscleMap.weeklySets(f.days.filter { it.date >= start }.flatMap { it.workouts }) }
+            WeeklyMuscles(mine, his)
         }
         when {
             !vm.cloud.configured -> item { NotSetUpCard() }
             !account.signedIn -> item { AuthCard(vm) }
             else -> {
-                item { YourCodeCard(vm) }
                 if (!vm.profile.configured) {
                     item {
                         PixelPanel(Modifier.fillMaxWidth(), border = Lofi.Peach) {
@@ -92,7 +99,7 @@ fun BrosScreen(vm: MainViewModel, onGoSettings: () -> Unit) {
                 }
                 if (account.friends.isEmpty()) {
                     item {
-                        Text("Add your brother's code above. Once you've both added each other, his progress shows up here.",
+                        Text("Add your brother's code below. Once you've both added each other, his progress shows up here.",
                             style = MaterialTheme.typography.bodyMedium, color = Lofi.Muted)
                     }
                 }
@@ -102,6 +109,8 @@ fun BrosScreen(vm: MainViewModel, onGoSettings: () -> Unit) {
                 if (vm.friendsLoading && vm.friends.isEmpty() && account.friends.isNotEmpty()) {
                     item { Row(verticalAlignment = Alignment.CenterVertically) { PixelLoader(Modifier.size(28.dp)); Spacer(Modifier.width(10.dp)); Text("Loading…") } }
                 }
+                // swapping codes lives at the bottom: you only need it once
+                item { YourCodeCard(vm) }
                 item { AccountCard(vm) }
             }
         }

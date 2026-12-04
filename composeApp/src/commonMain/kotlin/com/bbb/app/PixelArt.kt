@@ -91,8 +91,7 @@ fun PixelLoader(modifier: Modifier = Modifier.size(40.dp)) {
     Sprite(frames[i].first, modifier)
 }
 
-private val SKY = listOf(0xFF140F24, 0xFF1A1430, 0xFF22193C, 0xFF2B1F48, 0xFF372554, 0xFF472B5E, 0xFF5A3265)
-private val CAT = listOf("x.x..", "xxx..", "xxx.x", "xxxxx")
+private val SKY = listOf(0xFF1F1530, 0xFF2E1B3F, 0xFF4A2348, 0xFF7A2F4A, 0xFFB0453F, 0xFFD9693A, 0xFFF0A045)
 
 /** Chill pixel night skyline with twinkling stars, a moon and a cat on a rooftop. */
 @Composable
@@ -111,72 +110,61 @@ fun NightBanner(modifier: Modifier = Modifier, height: Dp = 140.dp, content: @Co
 }
 
 private fun DrawScope.drawNight(phase: Float) {
+    // desert at sundown: sky bands, a few early stars, setting sun, mesas, cacti, a tumbleweed
     val cols = 96
     val p = size.width / cols
     val rows = ceil(size.height / p).toInt()
     fun px(x: Int, y: Int, c: Color, w: Int = 1, h: Int = 1) =
         drawRect(c, Offset(x * p, y * p), Size(w * p + 0.6f, h * p + 0.6f))
 
-    // sky bands
-    val bandH = rows / SKY.size + 1
+    val horizon = (rows * 0.70).toInt()
+    val bandH = horizon / SKY.size + 1
     SKY.forEachIndexed { i, c -> px(0, i * bandH, Color(c), cols, bandH) }
 
-    // stars (deterministic positions, a few twinkle)
     var seed = 12345L
     fun rnd(n: Int): Int { seed = (seed * 1103515245 + 12345) and 0x7fffffff; return (seed % n).toInt() }
     val tick = (phase * 24).toInt()
-    for (i in 0 until 46) {
-        val x = rnd(cols); val y = rnd((rows * 0.62).toInt().coerceAtLeast(1))
-        val bright = (i + tick) % 11 == 0
-        if (bright) {
-            px(x, y, Lofi.Cream); px(x - 1, y, Lofi.Cream.copy(alpha = 0.5f)); px(x + 1, y, Lofi.Cream.copy(alpha = 0.5f))
-            px(x, y - 1, Lofi.Cream.copy(alpha = 0.5f)); px(x, y + 1, Lofi.Cream.copy(alpha = 0.5f))
-        } else {
-            px(x, y, Lofi.Cream.copy(alpha = if (i % 3 == 0) 0.85f else 0.4f))
+    for (i in 0 until 22) {
+        val x = rnd(cols); val y = rnd((rows * 0.28).toInt().coerceAtLeast(1))
+        px(x, y, Lofi.Cream.copy(alpha = if ((i + tick) % 9 == 0) 0.95f else 0.35f))
+    }
+
+    // setting sun with retro stripes
+    val sx = (cols * 0.70).toInt(); val r = 10
+    for (dy in -r..0) for (dx in -r..r) {
+        if (dx * dx + dy * dy <= r * r) {
+            val y = horizon + dy
+            val stripe = dy > -5 && (y % 2 == 0)
+            if (!stripe) px(sx + dx, y, if (dy < -6) Color(0xFFFFE29A) else Color(0xFFFFB85C))
         }
     }
 
-    // crescent moon
-    val mx = cols - 16; val my = 7; val r = 5
-    for (dx in -r..r) for (dy in -r..r) {
-        if (dx * dx + dy * dy <= r * r + 2) {
-            val ex = dx - 2; val ey = dy + 1
-            if (ex * ex + ey * ey > (r - 1) * (r - 1)) px(mx + dx, my + dy, Color(0xFFFFE8B0))
-        }
+    // far mesas (flat tops, sloped sides)
+    val mesa = Color(0xFF6A2E3A)
+    listOf(Triple(2, 18, 9), Triple(30, 14, 6), Triple(58, 10, 4), Triple(78, 20, 8)).forEach { (x0, w, h) ->
+        for (i in 0 until h) px(x0 - i / 2, horizon - h + i, mesa, w + i, 1)
+    }
+    // desert floor
+    px(0, horizon, Color(0xFF4A2A1A), cols, rows - horizon)
+    px(0, horizon, Color(0xFF6B3B22), cols, 1)
+    seed = 99L
+    for (i in 0 until 40) px(rnd(cols), horizon + 1 + rnd((rows - horizon).coerceAtLeast(1)), Color(0xFF5A321F))
+
+    // saguaro cacti
+    val cactus = Color(0xFF1E120C)
+    listOf(10 to 16, 47 to 11, 88 to 14).forEach { (cx, h) ->
+        val base = horizon + 3
+        px(cx, base - h, cactus, 2, h)                         // trunk
+        px(cx - 3, base - h + 4, cactus, 1, 4); px(cx - 3, base - h + 7, cactus, 3, 1)   // left arm
+        px(cx + 4, base - h + 2, cactus, 1, 5); px(cx + 2, base - h + 6, cactus, 3, 1)   // right arm
     }
 
-    // distant hills
-    for (x in 0 until cols) {
-        val h = (rows * 0.30 + sin(x * 0.11) * 2.5 + sin(x * 0.037 + 1.0) * 3).toInt().coerceAtLeast(1)
-        px(x, rows - h, Color(0xFF2C1F48), 1, h)
-    }
+    // tumbleweed rolling across
+    val tx = ((phase * (cols + 10)).toInt()) - 5
+    val ty = rows - 4 - (if ((tick / 2) % 2 == 0) 1 else 0)
+    val weed = Color(0xFF8A6A3E)
+    px(tx, ty, weed, 3, 1); px(tx - 1, ty + 1, weed); px(tx + 3, ty + 1, weed); px(tx + 1, ty + 1, Color(0xFF5A4326))
+    px(tx, ty + 2, weed, 3, 1)
 
-    // city skyline with lit windows
-    seed = 777L
-    var x = 0
-    var b = 0
-    while (x < cols) {
-        val w = 5 + rnd(5)
-        val h = (rows * 0.18).toInt() + rnd((rows * 0.28).toInt().coerceAtLeast(1))
-        val top = rows - h
-        px(x, top, Color(0xFF1A1430), w, h)
-        var wy = top + 2
-        while (wy < rows - 2) {
-            var wx = x + 1
-            while (wx < x + w - 1) {
-                if (rnd(5) == 0) px(wx, wy, Lofi.Butter.copy(alpha = 0.85f))
-                wx += 2
-            }
-            wy += 3
-        }
-        if (b == 4) {
-            CAT.forEachIndexed { cy, row ->
-                row.forEachIndexed { cx, ch -> if (ch == 'x') px(x + 1 + cx, top - CAT.size + cy, Color(0xFF0B0812)) }
-            }
-        }
-        x += w + 1
-        b++
-    }
-    // ground
     px(0, rows - 1, Lofi.Night, cols, 1)
 }

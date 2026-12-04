@@ -21,7 +21,7 @@ targets:
     info:
       path: iosApp/Info.plist
       properties:
-        CFBundleDisplayName: BBB
+        CFBundleDisplayName: BrokeBackBrothers
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen:
@@ -31,10 +31,10 @@ targets:
         UIUserInterfaceStyle: Dark
         CADisableMinimumFrameDurationOnPhone: true
         ITSAppUsesNonExemptEncryption: false
-        NSCameraUsageDescription: BBB uses the camera to scan food barcodes and take photos of your meals.
-        NSMicrophoneUsageDescription: BBB listens when you tap Speak so you can say what you ate.
-        NSSpeechRecognitionUsageDescription: BBB turns what you say into food entries.
-        NSPhotoLibraryUsageDescription: BBB can use a photo from your library as a meal photo.
+        NSCameraUsageDescription: BrokeBackBrothers uses the camera to scan food barcodes and take photos of your meals.
+        NSMicrophoneUsageDescription: BrokeBackBrothers listens when you tap Speak so you can say what you ate.
+        NSSpeechRecognitionUsageDescription: BrokeBackBrothers turns what you say into food entries.
+        NSPhotoLibraryUsageDescription: BrokeBackBrothers can use a photo from your library as a meal photo.
     settings:
       base:
         PRODUCT_NAME: BBB

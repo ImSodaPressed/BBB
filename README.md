@@ -1,4 +1,4 @@
-# BBB: calories, workouts and brotherly competition
+# BrokeBackBrothers: calories, workouts and brotherly competition
 
 One app for Android and iPhone. Track what you eat and how you train, then see your brother's progress side by side.
 Built on MacroTrack, so all of MacroTrack's food tracking comes along.
@@ -10,8 +10,11 @@ Built on MacroTrack, so all of MacroTrack's food tracking comes along.
 | **Today** | Calories left, protein/carbs/fat bars, meals by Breakfast/Lunch/Dinner/Snacks, plus today's training and weigh-in |
 | **Food** | Everything from MacroTrack: say or type a meal, instant search of ~150k products, barcode scanning, Quick add, saved meals, meal photos and **Meal ideas** that fit your remaining macros |
 | **Train** | Log lifts set by set (reps × weight; "last time" shown for each exercise), cardio with estimated calories burned, saved **routines** you start in one tap, **weigh-ins** with a trend chart, and **personal records** (estimated 1-rep max) |
-| **Bros** | Your friend code, your brother's progress: today head-to-head, last 7 days (days on target, protein goal hits, streaks, workouts, sets, cardio), a week calendar, weight change chart, his food log, his workouts and best lifts, and his routines (copy one with a tap) |
+| **Bros** | Pixel cowboys (front and back) whose muscles heat up with this week's sets, for you and your brother (resets every Monday), then your brother's progress: today head-to-head, last 7 days (days on target, protein goal hits, streaks, workouts, sets, cardio), a week calendar, weight change chart, his food log, his workouts and best lifts, and his routines (copy one with a tap). Friend codes and your account are at the bottom |
 | **Setup** | Maintenance calorie calculator and goals (same as MacroTrack) |
+
+**Muscle figures:** each set counts 1 for the muscles an exercise mainly works and ½ for the muscles that help. This "fractional sets" method tracked muscle growth best in Pelland et al.'s 2025 meta-analysis. For example, bench press = 1 chest + ½ shoulders + ½ triceps.
+Colours step up at 1, 4, 10 and 20 sets a week; 10–20 is the usual target. The exercise-to-muscle table is in `Muscles.kt`. Exercises you type yourself are matched by keywords such as "curl" or "row".
 
 Each phone keeps its own data and works offline. When you're signed in, each change uploads within a few seconds. The Bros tab refreshes every minute while it's open.
 Your weigh-ins also update your weight in Setup, so your calorie target follows your trend.

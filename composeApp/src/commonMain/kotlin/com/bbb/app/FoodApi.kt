@@ -15,7 +15,7 @@ class FoodApiException(message: String) : Exception(message)
  *  - Open Food Facts (https://world.openfoodfacts.org) — open barcode database of packaged foods.
  */
 object FoodApi {
-    private const val USER_AGENT = "BBB/1.0 (personal calorie and workout tracker)"
+    private const val USER_AGENT = "BrokeBackBrothers/1.0 (personal calorie and workout tracker)"
     private const val USDA = "https://api.nal.usda.gov/fdc/v1"
     private val GENERIC_TYPES = listOf("Foundation", "SR Legacy", "Survey (FNDDS)")
 

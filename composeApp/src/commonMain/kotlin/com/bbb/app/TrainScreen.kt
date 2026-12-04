@@ -239,6 +239,8 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
     var notes by remember { mutableStateOf(initial.notes) }
     var picking by remember { mutableStateOf(false) }
     var addingCardio by remember { mutableStateOf(false) }
+    /** Only one exercise is open for editing at a time; the rest show a one-line summary. */
+    var open by remember { mutableStateOf(if (initial.lifts.isEmpty()) -1 else 0) }
     val isNew = vm.workouts.none { it.id == initial.id }
 
     fun build(): Workout = initial.copy(
@@ -271,11 +273,36 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
         itemsIndexed(lifts) { i, l ->
+            fun remove() {
+                lifts = lifts.filterIndexed { k, _ -> k != i }
+                open = when { open == i -> -1; open > i -> open - 1; else -> open }
+            }
+            if (open != i) {
+                // collapsed: tap to open it for editing
+                PixelPanel(Modifier.fillMaxWidth().clickable { open = i }, border = Lofi.Border) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("▸ " + l.exercise.uppercase(), style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender)
+                            val done = l.sets.mapNotNull { s ->
+                                s.reps.trim().toIntOrNull()?.takeIf { it > 0 }?.let { LiftSet(it, s.weight.num()?.let { w -> toKg(w, metric) } ?: 0.0) }
+                            }
+                            Text(
+                                if (done.isEmpty()) "No sets yet · tap to edit"
+                                else Exercises.describe(LiftLog("", done), metric).trim() + " · tap to edit",
+                                style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
+                            )
+                        }
+                        IconButton(onClick = { remove() }) { Icon(Icons.Filled.Close, "Remove exercise", tint = Lofi.Muted) }
+                    }
+                }
+                return@itemsIndexed
+            }
             PixelPanel(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(l.exercise.uppercase(), style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { lifts = lifts.filterIndexed { k, _ -> k != i } }) { Icon(Icons.Filled.Close, "Remove exercise", tint = Lofi.Muted) }
+                        Text("▾ " + l.exercise.uppercase(), style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender,
+                            modifier = Modifier.weight(1f).clickable { open = -1 })
+                        IconButton(onClick = { remove() }) { Icon(Icons.Filled.Close, "Remove exercise", tint = Lofi.Muted) }
                     }
                     val last = vm.lastSets(l.exercise)?.takeIf { isNew || initial.lifts.none { it.exercise == l.exercise } }
                     if (last != null) {
@@ -362,6 +389,7 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
             val prev = vm.lastSets(ex)
             val sets = prev?.map { SetText(it.reps.toString(), w(it.kg)) } ?: List(3) { SetText("8", "") }
             lifts = lifts + LiftText(ex, sets)
+            open = lifts.lastIndex   // the new one opens; the previous one folds up
         }
     }
     if (addingCardio) {

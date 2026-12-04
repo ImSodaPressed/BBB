@@ -10,7 +10,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         AndroidApp.context = applicationContext
         super.onCreate(savedInstanceState)
-        val night = android.graphics.Color.parseColor("#1B1726")
+        val night = android.graphics.Color.parseColor("#1E140E")
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(night),
