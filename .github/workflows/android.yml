@@ -11,12 +11,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - name: Download pixel fonts (Google Fonts, SIL Open Font License)
         run: bash tools/fetch_fonts.sh
       - name: Download offline product index
@@ -30,11 +30,16 @@ jobs:
         env:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          ANDROID_KEY_PASSWORD="$(printf '%s' "$ANDROID_KEY_PASSWORD" | tr -d '[:space:]')"
+          export ANDROID_KEY_PASSWORD
           if [ -z "$ANDROID_KEY_PASSWORD" ]; then
             echo "::warning::ANDROID_KEY_PASSWORD secret not set: this APK uses a throwaway key, so installing it means uninstalling the old one first (see README)."
+          elif ! keytool -list -keystore composeApp/release.keystore -storepass "$ANDROID_KEY_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::The ANDROID_KEY_PASSWORD secret doesn't unlock composeApp/release.keystore. Open Settings → Secrets and variables → Actions, click the pencil next to ANDROID_KEY_PASSWORD and paste the password again (20 letters and numbers, nothing else)."
+            exit 1
           fi
           chmod +x gradlew && ./gradlew :composeApp:assembleRelease --no-daemon --stacktrace
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: BBB-apk
           path: composeApp/build/outputs/apk/release/*.apk

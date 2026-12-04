@@ -72,7 +72,7 @@ android {
     sourceSets["main"].assets.srcDirs("src/androidMain/assets")
     // One fixed key, so each new APK installs over the old one and keeps your data.
     // The key file is in the repo; its password comes from the ANDROID_KEY_PASSWORD secret.
-    val keyPassword = System.getenv("ANDROID_KEY_PASSWORD").orEmpty()
+    val keyPassword = System.getenv("ANDROID_KEY_PASSWORD").orEmpty().trim()
     signingConfigs {
         create("release") {
             storeFile = file("release.keystore")
