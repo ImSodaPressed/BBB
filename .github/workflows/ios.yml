@@ -89,3 +89,91 @@ jobs:
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/BBB.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
           echo "Uploaded build ${{ github.run_number }} to App Store Connect. It shows up in TestFlight after Apple finishes processing (usually 5–30 minutes)."
+
+  # A simulator build you can run in a browser on Appetize.io (no iPhone or Mac needed).
+  # See README → "Try the iPhone version without an iPhone".
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 75
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    env:
+      APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
+      APPETIZE_PUBLIC_KEY: ${{ vars.APPETIZE_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Pick the newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -1)
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
+      - name: Download pixel fonts
+        run: bash tools/fetch_fonts.sh
+      - name: Download offline product index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p iosApp/Resources
+          if gh release download search-data -p products.db.gz -D iosApp/Resources --clobber; then
+            gunzip -f iosApp/Resources/products.db.gz
+          fi
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd iosApp && xcodegen generate
+      - name: Build for the iPhone simulator (Apple silicon + Intel)
+        run: |
+          cd iosApp
+          xcodebuild -project BBB.xcodeproj -scheme BBB -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/sim" \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
+            build | tee sim.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" sim.log || { tail -150 sim.log; exit 1; }
+          APP="$RUNNER_TEMP/sim/Build/Products/Release-iphonesimulator/BBB.app"
+          lipo -info "$APP/BBB"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          (cd "$(dirname "$APP")" && zip -qry "$GITHUB_WORKSPACE/BBB-simulator.zip" BBB.app)
+          ls -la "$GITHUB_WORKSPACE/BBB-simulator.zip"
+      - name: Launch check (does it start without crashing?)
+        run: |
+          DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "Simulator: $DEV"
+          xcrun simctl boot "$DEV"
+          xcrun simctl bootstatus "$DEV" -b
+          BID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
+          xcrun simctl install "$DEV" "$APP"
+          xcrun simctl launch "$DEV" "$BID"
+          sleep 25
+          mkdir -p shots
+          xcrun simctl io "$DEV" screenshot shots/launch.png
+          if xcrun simctl spawn "$DEV" launchctl list | grep -q "UIKitApplication:$BID"; then
+            echo "✓ BBB is running after 25 seconds"
+          else
+            echo "✗ BBB is not running: it probably crashed. Recent log:"
+            xcrun simctl spawn "$DEV" log show --last 2m --predicate 'process == "BBB"' --style compact | tail -80
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BBB-simulator-for-Appetize
+          path: |
+            BBB-simulator.zip
+            shots/
+          if-no-files-found: ignore
+      - name: Send to Appetize
+        if: env.APPETIZE_API_TOKEN != ''
+        run: |
+          URL="https://api.appetize.io/v1/apps"
+          [ -n "$APPETIZE_PUBLIC_KEY" ] && URL="$URL/$APPETIZE_PUBLIC_KEY"
+          curl -sS --fail-with-body -X POST "$URL" -H "X-API-KEY: $APPETIZE_API_TOKEN" \
+            -F "file=@BBB-simulator.zip" --form-string "platform=ios" -o appetize.json
+          KEY=$(python3 -c "import json; print(json.load(open('appetize.json')).get('publicKey',''))")
+          echo "Open BBB in your browser: https://appetize.io/app/$KEY"
+          if [ -z "$APPETIZE_PUBLIC_KEY" ]; then
+            echo "Tip: save $KEY as the repository variable APPETIZE_PUBLIC_KEY so future builds update this same link."
+          fi

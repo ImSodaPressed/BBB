@@ -12,7 +12,8 @@ kotlin {
     androidTarget {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
     }
-    listOf(iosArm64(), iosSimulatorArm64()).forEach {
+    // iosX64: Intel slice for browser simulators like Appetize
+    listOf(iosArm64(), iosSimulatorArm64(), iosX64()).forEach {
         it.binaries.framework {
             baseName = "ComposeApp"
             isStatic = true
