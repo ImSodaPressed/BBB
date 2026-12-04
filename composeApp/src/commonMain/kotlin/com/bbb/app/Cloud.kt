@@ -136,6 +136,8 @@ class Cloud(private val store: Store) {
                 "Wrong email or password."
             msg.startsWith("WEAK_PASSWORD") -> "Use a password with at least 6 characters."
             msg.startsWith("INVALID_EMAIL") -> "That email address doesn't look right."
+            msg.startsWith("CONFIGURATION_NOT_FOUND") ->
+                "Authentication isn't set up in Firebase yet. In the Firebase console open Authentication, click Get started, then turn on Email/Password."
             msg.startsWith("OPERATION_NOT_ALLOWED") -> "Email sign-in is off in Firebase. Turn on Authentication → Sign-in method → Email/Password."
             msg.startsWith("TOO_MANY_ATTEMPTS") -> "Too many tries. Wait a few minutes and try again."
             msg.contains("API key not valid", true) -> "Firebase rejected the API key. Check FirebaseConfig.kt."
