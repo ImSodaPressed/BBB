@@ -8,6 +8,6 @@ package com.bbb.app
  * The web API key only identifies the project; who can read what is set by firestore.rules.
  */
 object FirebaseConfig {
-    const val API_KEY = ""
-    const val PROJECT_ID = ""
+    const val API_KEY = "AIzaSyDzXs3OQFGg7XuMNh2FTBTUYlA3DuH0BUI"
+    const val PROJECT_ID = "bbb-bros"
 }
