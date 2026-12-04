@@ -46,8 +46,8 @@ class Store {
     fun loadSent() = load("sentMessages", ListSerializer(BroMessage.serializer()), emptyList())
     fun saveSent(list: List<BroMessage>) = save("sentMessages", ListSerializer(BroMessage.serializer()), list)
 
-    fun loadSeen() = load("seenMessages", ListSerializer(kotlinx.serialization.builtins.LongSerializer), emptyList())
-    fun saveSeen(list: List<Long>) = save("seenMessages", ListSerializer(kotlinx.serialization.builtins.LongSerializer), list)
+    fun loadSeen() = load("seenMessages", ListSerializer(Long.serializer()), emptyList())
+    fun saveSeen(list: List<Long>) = save("seenMessages", ListSerializer(Long.serializer()), list)
 
     /** Account (uid) the log on this phone belongs to; blank before anyone signed in. */
     fun loadOwner(): String = KeyValue.get("dataOwner").orEmpty()
