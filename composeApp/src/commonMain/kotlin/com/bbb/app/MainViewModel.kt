@@ -862,6 +862,17 @@ class MainViewModel {
     }
 
     private suspend fun afterSignIn() {
+        // The log on this phone belongs to whoever was signed in when it was made. If someone else
+        // signs in, put that log away instead of uploading it to the wrong account.
+        val owner = store.loadOwner()
+        if (owner.isNotBlank() && owner != account.uid) {
+            entries = emptyList(); store.saveEntries(entries)
+            workouts = emptyList(); store.saveWorkouts(workouts)
+            weights = emptyList(); store.saveWeights(weights)
+            routines = emptyList(); store.saveRoutines(routines)
+            dirty.clear(); store.saveDirty(dirty)
+        }
+        store.saveOwner(account.uid)
         if (entries.isEmpty() && workouts.isEmpty() && weights.isEmpty()) {
             // new phone or reinstall: bring back your history from the cloud
             val days = runCatching { cloud.fetchDays(account.uid, today().minusDays(730).toString()) }.getOrDefault(emptyList())
@@ -891,6 +902,7 @@ class MainViewModel {
 
     fun signOut() {
         syncJob?.cancel()
+        // anything not uploaded yet stays queued for this account if it signs back in
         cloud.signOut()
         account = cloud.account
         friends = emptyList()

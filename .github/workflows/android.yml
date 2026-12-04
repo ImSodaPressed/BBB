@@ -26,7 +26,14 @@ jobs:
           mkdir -p composeApp/src/androidMain/assets
           gh release download search-data -p products.db.gz -D composeApp/src/androidMain/assets --clobber || echo "No product index yet; the app will search online only"
           ls -la composeApp/src/androidMain/assets
-      - run: chmod +x gradlew && ./gradlew :composeApp:assembleRelease --no-daemon --stacktrace
+      - name: Build APK
+        env:
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::warning::ANDROID_KEY_PASSWORD secret not set: this APK uses a throwaway key, so installing it means uninstalling the old one first (see README)."
+          fi
+          chmod +x gradlew && ./gradlew :composeApp:assembleRelease --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: BBB-apk

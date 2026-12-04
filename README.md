@@ -46,6 +46,11 @@ Free-tier limits (50k reads and 20k writes a day) are far more than two people u
 
 ## 2. Get it on your Android phone
 
+**One-time: set the signing password.** In GitHub: **Settings → Secrets and variables → Actions → Secrets → New repository secret**.
+Name it `ANDROID_KEY_PASSWORD` and paste the password you were given. It unlocks `composeApp/release.keystore`, so every APK is signed with the same key and installs over the last one without losing your data.
+Without it, each build uses a throwaway key and you'd have to uninstall before every update.
+
+
 Every push to `main` builds the app. Open the repository's **Releases → "BBB for Android"** page on your phone and tap **BBB.apk**.
 Allow "install unknown apps" when asked. To update later, install the new APK over the old one; your data stays.
 

@@ -43,6 +43,10 @@ class Store {
     fun loadAccount() = load("account", Account.serializer(), Account())
     fun saveAccount(a: Account) = save("account", Account.serializer(), a)
 
+    /** Account (uid) the log on this phone belongs to; blank before anyone signed in. */
+    fun loadOwner(): String = KeyValue.get("dataOwner").orEmpty()
+    fun saveOwner(uid: String) = KeyValue.put("dataOwner", uid)
+
     /** Days changed since the last successful upload. */
     fun loadDirty() = load("dirtyDays", ListSerializer(String.serializer()), emptyList()).toSet()
     fun saveDirty(days: Set<String>) = save("dirtyDays", ListSerializer(String.serializer()), days.sorted())

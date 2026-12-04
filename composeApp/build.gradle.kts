@@ -70,11 +70,22 @@ android {
         versionName = "1.0 (build $build)"
     }
     sourceSets["main"].assets.srcDirs("src/androidMain/assets")
+    // One fixed key, so each new APK installs over the old one and keeps your data.
+    // The key file is in the repo; its password comes from the ANDROID_KEY_PASSWORD secret.
+    val keyPassword = System.getenv("ANDROID_KEY_PASSWORD").orEmpty()
+    signingConfigs {
+        create("release") {
+            storeFile = file("release.keystore")
+            storePassword = keyPassword
+            keyAlias = "brokeback"
+            this.keyPassword = keyPassword
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the release APK installs directly on your phone.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (keyPassword.isNotBlank()) signingConfigs.getByName("release")
+            else signingConfigs.getByName("debug")   // no secret yet: throwaway key, updates need a reinstall
         }
     }
     compileOptions {
