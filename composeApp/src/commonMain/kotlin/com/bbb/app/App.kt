@@ -36,12 +36,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import coil3.ImageLoader
+import kotlinx.coroutines.delay
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.request.crossfade
 import okio.FileSystem
+import kotlinx.datetime.toLocalDateTime
 
 val LocalDevice = staticCompositionLocalOf<DeviceActions> { error("DeviceActions not provided") }
 
@@ -82,6 +86,15 @@ fun App() {
 private fun AppContent(vm: MainViewModel, device: DeviceActions) {
     var tab by rememberSaveable { mutableStateOf(if (vm.profile.configured) Tab.TODAY else Tab.SETTINGS) }
     val snackbar = remember { SnackbarHostState() }
+
+    // iPhone: look for messages from your brother every 30 seconds while the app is open
+    LaunchedEffect(vm.account.signedIn) {
+        if (platformName == "Android" || !vm.account.signedIn) return@LaunchedEffect
+        while (true) {
+            vm.refreshFriends()
+            delay(30_000)
+        }
+    }
 
     LaunchedEffect(vm.message) {
         val m = vm.message ?: return@LaunchedEffect
@@ -136,6 +149,10 @@ private fun AppContent(vm: MainViewModel, device: DeviceActions) {
         }
     }
 
+    if (platformName != "Android") {
+        vm.incomingMessages.firstOrNull()?.let { (from, m) -> MessagePopup(from, m, onOk = { vm.dismissMessage(m) }) }
+    }
+
     vm.pending?.let { c ->
         PortionDialog(
             food = c,
@@ -188,4 +205,25 @@ private fun ListeningOverlay(prompt: String, onDone: () -> Unit) {
             }
         }
     }
+}
+
+/** A message from your brother (iPhone). */
+@Composable
+private fun MessagePopup(from: String, m: BroMessage, onOk: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = {},
+        containerColor = Lofi.Panel,
+        icon = { Sprite(Sprites.BROS, Modifier.size(32.dp), tint = Lofi.Lavender) },
+        title = { Text("MESSAGE FROM ${from.substringBefore(' ').uppercase()}", style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(m.text, style = MaterialTheme.typography.bodyLarge, color = Lofi.Cream)
+                val t = kotlinx.datetime.Instant.fromEpochMilliseconds(m.sentAt)
+                    .toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault())
+                Text("${t.date.pretty()} · ${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}",
+                    style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
+            }
+        },
+        confirmButton = { TextButton(onClick = onOk) { Text("OK", style = MaterialTheme.typography.titleSmall, color = Lofi.Peach) } },
+    )
 }

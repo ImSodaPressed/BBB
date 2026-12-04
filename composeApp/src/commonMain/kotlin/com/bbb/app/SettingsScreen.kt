@@ -120,6 +120,11 @@ fun SettingsScreen(vm: MainViewModel, onSaved: () -> Unit) {
             }
         }
 
+        // Android only: send your brother a note that pops up in his iPhone app (one way)
+        if (platformName == "Android" && vm.account.signedIn) {
+            item { MessageBroCard(vm) }
+        }
+
         item {
             val version = remember { appVersion() }
             PixelPanel(Modifier.fillMaxWidth(), fill = Lofi.PanelHi) {
@@ -328,3 +333,44 @@ private fun chipColors() = FilterChipDefaults.filterChipColors(
     selectedContainerColor = Lofi.Peach,
     selectedLabelColor = Lofi.Night,
 )
+
+@Composable
+private fun MessageBroCard(vm: MainViewModel) {
+    val bros = vm.friends.filter { !it.waiting && it.error == null }
+    var text by remember { mutableStateOf("") }
+    PixelPanel(Modifier.fillMaxWidth(), border = Lofi.Lavender) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("MESSAGE YOUR BROTHER", style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender)
+            if (bros.isEmpty()) {
+                Text("Once you've both added each other's codes on the Bros tab, you can send him a message here. " +
+                    "It pops up in his app.", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                return@Column
+            }
+            val bro = bros.first()
+            val name = bro.name.substringBefore(' ').ifBlank { "your brother" }
+            Text("Pops up in $name's app the next time it checks (within 30 seconds while he has it open).",
+                style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+            OutlinedTextField(
+                value = text, onValueChange = { text = it.take(300) },
+                placeholder = { Text("Leg day. No excuses.") },
+                modifier = Modifier.fillMaxWidth(), minLines = 2,
+                supportingText = { Text("${text.length}/300") },
+            )
+            PixelButton("Send to $name", color = Lofi.Lavender, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
+                vm.sendMessage(bro.uid, text)
+                text = ""
+            })
+            val sent = vm.sentMessages.filter { it.to == bro.uid }.takeLast(5).reversed()
+            if (sent.isNotEmpty()) {
+                Text("RECENT", style = MaterialTheme.typography.titleSmall, color = Lofi.Muted)
+                sent.forEach { m ->
+                    Row(verticalAlignment = Alignment.Top) {
+                        Text("“${m.text}”", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        Text(if (vm.wasSeen(m)) " ✓ seen" else " sent", style = MaterialTheme.typography.labelSmall,
+                            color = if (vm.wasSeen(m)) Lofi.Mint else Lofi.Muted)
+                    }
+                }
+            }
+        }
+    }
+}

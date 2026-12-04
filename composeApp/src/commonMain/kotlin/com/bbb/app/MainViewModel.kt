@@ -817,7 +817,49 @@ class MainViewModel {
         weightKg = weights.lastOrNull()?.kg ?: profile.weightKg.takeIf { profile.configured },
         startWeightKg = weights.firstOrNull()?.kg,
         updatedAt = nowMillis(),
+        messages = sentMessages,
+        seenMessages = seenMessages.takeLast(100),
     )
+
+    // ------------------------------------------------------------ messages (Android → iPhone)
+
+    var sentMessages by mutableStateOf(store.loadSent())
+        private set
+    private var seenMessages by mutableStateOf(store.loadSeen())
+
+    /** Sends a note to [toUid]; it pops up in his app the next time it checks (every 30 s while open). */
+    fun sendMessage(toUid: String, text: String) {
+        val t = text.trim().take(300)
+        if (t.isEmpty()) return
+        val m = BroMessage(id = maxOf(nowMillis(), (sentMessages.maxOfOrNull { it.id } ?: 0) + 1), to = toUid, text = t, sentAt = nowMillis())
+        sentMessages = (sentMessages + m).takeLast(20)
+        store.saveSent(sentMessages)
+        profileDirty = true
+        viewModelScope.launch {
+            pushNow()
+            message = if (syncError == null) "Sent. It pops up on his phone the next time his app checks."
+            else "Saved, but not sent yet: $syncError It'll go out on the next sync."
+        }
+    }
+
+    /** True once the brother's app has shown [m] to him. */
+    fun wasSeen(m: BroMessage): Boolean =
+        friends.firstOrNull { it.uid == m.to }?.profile?.seenMessages?.contains(m.id) == true
+
+    /** Messages for you that you haven't dismissed yet, oldest first, with the sender's name. */
+    val incomingMessages: List<Pair<String, BroMessage>>
+        get() = friends.flatMap { f ->
+            f.profile?.messages.orEmpty()
+                .filter { it.to == account.uid && it.id !in seenMessages }
+                .map { f.name.ifBlank { "Your brother" } to it }
+        }.sortedBy { it.second.sentAt }
+
+    fun dismissMessage(m: BroMessage) {
+        seenMessages = (seenMessages + m.id).takeLast(200)
+        store.saveSeen(seenMessages)
+        profileDirty = true
+        scheduleSync(0)
+    }
 
     /** Uploads changed days and your profile. Safe to call any time. */
     suspend fun pushNow() {

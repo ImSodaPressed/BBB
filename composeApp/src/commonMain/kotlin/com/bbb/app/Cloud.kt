@@ -51,6 +51,10 @@ data class DayShare(
     val burned: Double get() = workouts.sumOf { it.kcal }
 }
 
+/** A note from the Android phone, shown as a pop-up in the iPhone app. One way only. */
+@Serializable
+data class BroMessage(val id: Long, val to: String, val text: String, val sentAt: Long)
+
 /** Profile details shared with friends. */
 @Serializable
 data class ProfileShare(
@@ -62,6 +66,10 @@ data class ProfileShare(
     val weightKg: Double? = null,
     val startWeightKg: Double? = null,
     val updatedAt: Long = 0,
+    /** Recent messages you sent (newest last); each brother only shows the ones addressed to him. */
+    val messages: List<BroMessage> = emptyList(),
+    /** Ids of messages you've seen, so the sender gets a "seen" tick. */
+    val seenMessages: List<Long> = emptyList(),
 )
 
 class CloudException(message: String) : Exception(message)
