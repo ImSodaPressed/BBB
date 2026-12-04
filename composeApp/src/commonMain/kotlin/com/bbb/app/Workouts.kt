@@ -50,16 +50,10 @@ data class WeighIn(val date: String, val kg: Double)
 data class PersonalRecord(val exercise: String, val kg: Double, val reps: Int, val e1rm: Double, val date: String)
 
 object Exercises {
-    /** Common lifts by muscle group, for the exercise picker (you can also type your own). */
-    val GROUPS: List<Pair<String, List<String>>> = listOf(
-        "Chest" to listOf("Bench Press", "Incline Bench Press", "Dumbbell Bench Press", "Incline Dumbbell Press", "Chest Fly", "Cable Crossover", "Push-up", "Dips"),
-        "Back" to listOf("Deadlift", "Pull-up", "Chin-up", "Lat Pulldown", "Barbell Row", "Dumbbell Row", "Seated Cable Row", "T-Bar Row", "Face Pull"),
-        "Legs" to listOf("Squat", "Front Squat", "Leg Press", "Romanian Deadlift", "Lunge", "Bulgarian Split Squat", "Leg Extension", "Leg Curl", "Hip Thrust", "Calf Raise"),
-        "Shoulders" to listOf("Overhead Press", "Dumbbell Shoulder Press", "Lateral Raise", "Front Raise", "Rear Delt Fly", "Shrug", "Upright Row"),
-        "Arms" to listOf("Barbell Curl", "Dumbbell Curl", "Hammer Curl", "Preacher Curl", "Tricep Pushdown", "Skull Crusher", "Overhead Tricep Extension", "Close-Grip Bench Press"),
-        "Core" to listOf("Plank", "Crunch", "Hanging Leg Raise", "Cable Crunch", "Russian Twist", "Ab Wheel"),
-    )
-    val ALL: List<String> = GROUPS.flatMap { it.second }
+    /** Exercise names by muscle group (the full library with details is ExerciseCatalog). */
+    val GROUPS: List<Pair<String, List<String>>>
+        get() = ExerciseCatalog.GROUPS.map { g -> g to ExerciseCatalog.ALL.filter { it.group == g }.map { it.name } }
+    val ALL: List<String> get() = ExerciseCatalog.ALL.map { it.name }
 
     /** Cardio activities with their MET value (energy use vs resting), from the Compendium of Physical Activities. */
     val CARDIO: List<Pair<String, Double>> = listOf(

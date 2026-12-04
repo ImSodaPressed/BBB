@@ -1,6 +1,9 @@
 package com.bbb.app
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -239,6 +242,7 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
     var notes by remember { mutableStateOf(initial.notes) }
     var picking by remember { mutableStateOf(false) }
     var addingCardio by remember { mutableStateOf(false) }
+    var demoFor by remember { mutableStateOf<ExerciseInfo?>(null) }
     /** Only one exercise is open for editing at a time; the rest show a one-line summary. */
     var open by remember { mutableStateOf(if (initial.lifts.isEmpty()) -1 else 0) }
     val isNew = vm.workouts.none { it.id == initial.id }
@@ -302,6 +306,9 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("▾ " + l.exercise.uppercase(), style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender,
                             modifier = Modifier.weight(1f).clickable { open = -1 })
+                        ExerciseCatalog.find(l.exercise)?.let { info ->
+                            TextButton(onClick = { demoFor = info }) { Text("▶ DEMO", style = MaterialTheme.typography.labelLarge, color = Lofi.Lavender) }
+                        }
                         IconButton(onClick = { remove() }) { Icon(Icons.Filled.Close, "Remove exercise", tint = Lofi.Muted) }
                     }
                     val last = vm.lastSets(l.exercise)?.takeIf { isNew || initial.lifts.none { it.exercise == l.exercise } }
@@ -392,6 +399,7 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
             open = lifts.lastIndex   // the new one opens; the previous one folds up
         }
     }
+    demoFor?.let { ExerciseDemoDialog(it, onDismiss = { demoFor = null }) }
     if (addingCardio) {
         CardioDialog(metric, vm.weightKgOn(initial.date), initial = null, onDismiss = { addingCardio = false }) {
             addingCardio = false
@@ -402,10 +410,16 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
 
 // ---------------------------------------------------------------- pickers & dialogs
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Pick an exercise: search across everything, or browse by muscle group (collapsed until tapped)
+ * within Weights or Calisthenics. Each row has a Demo button.
+ */
 @Composable
 fun ExercisePicker(onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf(ExerciseKind.WEIGHTS) }
+    var open by remember { mutableStateOf(setOf<String>()) }
+    var demo by remember { mutableStateOf<ExerciseInfo?>(null) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         PixelPanel(Modifier.fillMaxWidth().padding(12.dp), fill = Lofi.Night) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -413,27 +427,125 @@ fun ExercisePicker(onDismiss: () -> Unit, onPick: (String) -> Unit) {
                     Text("ADD EXERCISE", style = MaterialTheme.typography.titleMedium, color = Lofi.Peach, modifier = Modifier.weight(1f))
                     IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Close") }
                 }
-                OutlinedTextField(query, { query = it }, placeholder = { Text("Search or type a new one") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Search exercises or muscles") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null, tint = Lofi.Muted) },
+                    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear search") } },
+                )
                 val q = query.trim()
-                LazyColumn(Modifier.fillMaxWidth().padding(bottom = 8.dp).let { it }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (q.isNotEmpty() && Exercises.ALL.none { it.equals(q, true) }) {
-                        item {
-                            PixelButton("Add “${q.replaceFirstChar { it.uppercase() }}”", color = Lofi.Mint, modifier = Modifier.fillMaxWidth(),
-                                onClick = { onPick(q.replaceFirstChar { it.uppercase() }) })
+                if (q.isEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ExerciseKind.entries.forEach { k ->
+                            PixelButton(k.label, outlined = kind != k, color = if (k == ExerciseKind.WEIGHTS) Lofi.Peach else Lofi.Mint,
+                                modifier = Modifier.weight(1f), onClick = { kind = k; open = emptySet() })
                         }
                     }
-                    Exercises.GROUPS.forEach { (group, list) ->
-                        val shown = if (q.isEmpty()) list else list.filter { it.contains(q, true) }
-                        if (shown.isNotEmpty()) {
-                            item { Text(group.uppercase(), style = MaterialTheme.typography.titleSmall, color = Lofi.Muted) }
+                }
+                LazyColumn(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (q.isNotEmpty()) {
+                        val hits = ExerciseCatalog.search(q)
+                        if (hits.none { it.name.equals(q, true) }) {
                             item {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    shown.forEach { ex ->
-                                        FilterChip(selected = false, onClick = { onPick(ex) }, label = { Text(ex, style = MaterialTheme.typography.bodyMedium) })
-                                    }
-                                }
+                                PixelButton("Add “${q.replaceFirstChar { it.uppercase() }}” as a new exercise", outlined = true, color = Lofi.Mint,
+                                    modifier = Modifier.fillMaxWidth(), onClick = { onPick(q.replaceFirstChar { it.uppercase() }) })
                             }
                         }
+                        if (hits.isEmpty()) item { Text("No exercises match “$q”.", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted) }
+                        items(hits, key = { "s_" + it.name }) { e -> ExerciseRow(e, showKind = true, onPick = { onPick(e.name) }, onDemo = { demo = e }) }
+                    } else {
+                        ExerciseCatalog.GROUPS.forEach { g ->
+                            val list = ExerciseCatalog.ALL.filter { it.group == g && it.kind == kind }
+                            if (list.isEmpty()) return@forEach
+                            val expanded = g in open
+                            item(key = "g_$g") {
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { open = if (expanded) open - g else open + g }.padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text((if (expanded) "▾ " else "▸ ") + g.uppercase(), style = MaterialTheme.typography.titleSmall,
+                                        color = if (expanded) Lofi.Cream else Lofi.Muted, modifier = Modifier.weight(1f))
+                                    Text("${list.size}", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted)
+                                }
+                            }
+                            if (expanded) items(list, key = { "e_" + it.name }) { e -> ExerciseRow(e, showKind = false, onPick = { onPick(e.name) }, onDemo = { demo = e }) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    demo?.let { ExerciseDemoDialog(it, onDismiss = { demo = null }, onAdd = { demo = null; onPick(it.name) }) }
+}
+
+@Composable
+private fun ExerciseRow(e: ExerciseInfo, showKind: Boolean, onPick: () -> Unit, onDemo: () -> Unit) {
+    PixelPanel(Modifier.fillMaxWidth().clickable(onClick = onPick), fill = Lofi.Panel) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(e.name, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    (if (showKind) "${e.kind.label} · " else "") + e.primary.joinToString(", ") { it.label },
+                    style = MaterialTheme.typography.labelSmall, color = Lofi.Muted, maxLines = 1,
+                )
+            }
+            TextButton(onClick = onDemo) { Text("▶ DEMO", style = MaterialTheme.typography.labelLarge, color = Lofi.Lavender) }
+        }
+    }
+}
+
+/** Animated demonstration of one exercise: the movement, the muscles it works, form tips, a video link. */
+@Composable
+fun ExerciseDemoDialog(e: ExerciseInfo, onDismiss: () -> Unit, onAdd: (() -> Unit)? = null) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        PixelPanel(Modifier.fillMaxWidth().padding(12.dp), fill = Lofi.Night) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(e.name.uppercase(), style = MaterialTheme.typography.titleMedium, color = Lofi.Peach)
+                            Text("${e.kind.label} · ${e.group}", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
+                        }
+                        IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Close") }
+                    }
+                }
+                item {
+                    Box(Modifier.fillMaxWidth().background(Lofi.Panel)) {
+                        ExerciseAnimation(e, Modifier.fillMaxWidth())
+                    }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val sets = e.primary.associateWith { 12.0 } + e.helpers.filter { it !in e.primary }.associateWith { 5.0 }
+                        AstronautFigure(sets, back = false, modifier = Modifier.width(56.dp))
+                        AstronautFigure(sets, back = true, modifier = Modifier.width(56.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("WORKS", style = MaterialTheme.typography.titleSmall, color = Lofi.Cream)
+                            Text(e.primary.joinToString(", ") { it.label }, style = MaterialTheme.typography.bodyMedium, color = Lofi.Peach)
+                            if (e.helpers.isNotEmpty()) {
+                                Text("Helped by " + e.helpers.joinToString(", ") { it.label.lowercase() },
+                                    style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                            }
+                        }
+                    }
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("HOW TO", style = MaterialTheme.typography.titleSmall, color = Lofi.Cream)
+                        e.cues.forEachIndexed { i, c ->
+                            Row {
+                                Text("${i + 1}. ", style = MaterialTheme.typography.bodyMedium, color = Lofi.Lavender)
+                                Text(c, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PixelButton("Watch a video", outlined = true, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(),
+                            onClick = { runCatching { uri.openUri(ExerciseCatalog.videoUrl(e)) } })
+                        if (onAdd != null) PixelButton("Add to workout", modifier = Modifier.fillMaxWidth(), onClick = onAdd)
                     }
                 }
             }

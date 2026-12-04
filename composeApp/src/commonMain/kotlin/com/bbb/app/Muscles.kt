@@ -143,6 +143,7 @@ object MuscleMap {
 
     private fun lookup(exercise: String): Work? {
         val n = exercise.trim().lowercase()
+        ExerciseCatalog.find(n)?.let { return Work(it.primary, it.helpers) }
         TABLE[n]?.let { return it }
         val padded = "$n "
         return KEYWORDS.firstOrNull { padded.contains(it.first) }?.second
