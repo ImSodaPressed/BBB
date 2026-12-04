@@ -26,70 +26,149 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /*
- * Pixel cowpokes, front and back. Letters are muscles (coloured by this week's sets); the rest is
- * hat, face, belt and boots.
+ * Astronauts, front and back. Upper-case letters are muscles, coloured by this week's sets; lower-case
+ * letters are detail lines inside a muscle (pec split, six-pack, quad teardrop) drawn a shade darker.
  *   C chest  S shoulders  U upper back/traps  L lats  W lower back  B biceps  T triceps  F forearms
  *   A abs  G glutes  Q quads  H hamstrings  V calves
- *   h hat  b hat band  k skin  e eyes  m moustache  r hair  n leather (belt, boots)  y buckle
+ *   k suit/helmet  r helmet ring and cuffs  e visor  y visor glint/badge  n collar and hips  o moon boots
+ * Drawn from tools/draw_figures.py.
  */
 private val FRONT = listOf(
-    "......hhhhh......",
-    ".....hhhhhhh.....",
-    ".....hbbbbbh.....",
-    "..hhhhhhhhhhhhh..",
-    "......kkkkk......",
-    "......kekek......",
-    "......kmmmk......",
-    ".......kkk.......",
-    "....UUUkkkUUU....",
-    "..SSSCCCCCCCSSS..",
-    "..SSSCCCCCCCSSS..",
-    "..BB.CCCCCCC.BB..",
-    "..BB.AAAAAAA.BB..",
-    "..BB.AAAAAAA.BB..",
-    ".FF..AAAAAAA..FF.",
-    ".FF..AAAAAAA..FF.",
-    ".FF..AAAAAAA..FF.",
-    ".kk.nnnnynnnn.kk.",
-    ".....QQQ.QQQ.....",
-    ".....QQQ.QQQ.....",
-    ".....QQQ.QQQ.....",
-    ".....QQQ.QQQ.....",
-    ".....QQQ.QQQ.....",
-    ".....VVV.VVV.....",
-    ".....VVV.VVV.....",
-    ".....VVV.VVV.....",
-    "....nnnn.nnnn....",
+    "..............kkkkk..............",
+    ".............kkkkkkk.............",
+    "............kkkkkkkkk............",
+    "...........kkkkeeekkkk...........",
+    "..........kkkeyeeeeekkk..........",
+    "..........kkeyyeeeeeekk..........",
+    "..........kkeeeeeeeeekk..........",
+    "..........kkeeeeeeeeekk..........",
+    "..........kkeeeeeeeeekk..........",
+    "...........kkeeeeeeekk...........",
+    "............kkkeeekkk............",
+    "...........rrrUrrrUrrr...........",
+    ".............UUnnnUU.............",
+    "......SSSS..UUUnnnUUU..SSSS......",
+    ".....SSSSSCCCCCCcCCCCCCSSSSS.....",
+    ".....SSSSSCCCCCCcCCCCCCSSSSS.....",
+    "....SSSSSCCCCCCCcCCCCCCCSSSSS....",
+    "....SSSSSCCCCCCCcCCCCCCCSSSSS....",
+    "....SSSSSCCCCCCCcCCCCCCCSSSSS....",
+    "....SSSSSSCCCCCCcCCCCCCSSSSSS....",
+    ".....SSSSScCCCCCcCCCCCcSSSSS.....",
+    ".....SBBSSAccCCCcCCCccASSBBS.....",
+    ".....BBBBSAAAcccccccAAASBBBB.....",
+    "....BBbBBBAAaAAAaAAAaAABBBbBB....",
+    "....BBbBBBAAaAAAaAAAaAABBBbBB....",
+    "....BBbBBBAAaAAAaAAAaAABBBbBB....",
+    "....BBBbBBAAaaaaaaaaaAABBbBBB....",
+    "....BBBbBBAAaAAAaAAAaAABBbBBB....",
+    "....BBBbBBAAaAAAaAAAaAABBbBBB....",
+    ".....BBBB.AAaaaaaaaaaAA.BBBB.....",
+    "....FFFFFF.AaAAAaAAAaA.FFFFFF....",
+    "....FFfFFF.AaAAAaAAAaA.FFFfFF....",
+    "....FFfFFF.AaaaaaaaaaA.FFFfFF....",
+    "...FFFfFFF.AaAAAaAAAaA.FFFfFFF...",
+    "...FFfFFF.n.AAAAaAAAA.n.FFFfFF...",
+    "...FFfFFF.rrrnnnnnnnrrr.FFFfFF...",
+    "....FfFFF.nnnrrryrrrnnn.FFFfF....",
+    "....FFFFF.nnnnnnnnnnnnn.FFFFF....",
+    "...rrrrrr.nnnnnnnnnnnnn.rrrrrr...",
+    "....kkkk..nnnnnnnnnnnnn..kkkk....",
+    "...kkkkkk.nnnnnnnnnnnnn.kkkkkk...",
+    "...kkkkkk.QQQQQQnQQQQQQ.kkkkkk...",
+    "....kkkk..QQQQQQ.QQQQQQ..kkkk....",
+    ".....kk...QqQQQQ.QQQQqQ...kk.....",
+    "..........QqQQQQ.QQQQqQ..........",
+    "..........QQqQQQ.QQQqQQ..........",
+    "..........QQqQQQ.QQQqQQ..........",
+    "..........QQQqQQ.QQqQQQ..........",
+    "..........QQQqQQ.QQqQQQ..........",
+    "...........QQqQQ.QQqQQ...........",
+    "...........QQQqQ.QqQQQ...........",
+    "...........QQQqQ.QqQQQ...........",
+    "............kkkQ.Qkkk............",
+    "...........kkkkk.kkkkk...........",
+    "...........kkkkk.kkkkk...........",
+    "...........kkkkk.kkkkk...........",
+    "..........VVVVVV.VVVVVV..........",
+    "..........VVVvVV.VVvVVV..........",
+    "...........VVvVV.VVvVV...........",
+    "...........VVvVV.VVvVV...........",
+    "...........VVvVV.VVvVV...........",
+    "...........VVvVV.VVvVV...........",
+    "..........oooooo.oooooo..........",
+    "..........oooooo.oooooo..........",
+    ".........ooooooo.ooooooo.........",
+    ".........ooooooo.ooooooo.........",
 )
 
 private val BACK = listOf(
-    "......hhhhh......",
-    ".....hhhhhhh.....",
-    ".....hbbbbbh.....",
-    "..hhhhhhhhhhhhh..",
-    "......rrrrr......",
-    "......rrrrr......",
-    "......krrrk......",
-    ".......kkk.......",
-    "....UUUUUUUUU....",
-    "..UUULUUUUULUUU..",
-    "..TTTLLUUULLTTT..",
-    "..TT.LLLLLLL.TT..",
-    "..TT.LLLLLLL.TT..",
-    "..TT.LLWWWLL.TT..",
-    ".FF..LWWWWWL..FF.",
-    ".FF...WWWWW...FF.",
-    ".FF...WWWWW...FF.",
-    ".kk.nnnnnnnnn.kk.",
-    ".....GGGGGGG.....",
-    ".....GGG.GGG.....",
-    ".....HHH.HHH.....",
-    ".....HHH.HHH.....",
-    ".....HHH.HHH.....",
-    ".....VVV.VVV.....",
-    ".....VVV.VVV.....",
-    ".....VVV.VVV.....",
-    "....nnnn.nnnn....",
+    "..............kkkkk..............",
+    ".............kkkkkkk.............",
+    "............kkkkkkkkk............",
+    "...........kkknnnnnkkk...........",
+    "..........kkkknnnnnkkkk..........",
+    "..........kkkknnnnnkkkk..........",
+    "..........kkkkkkkkkkkkk..........",
+    "..........kkkkkkkkkkkkk..........",
+    "..........kkkkkknkkkkkk..........",
+    "...........kkkkkkkkkkk...........",
+    "............kkkkUkkkk............",
+    "...........rrrrUuUrrrr...........",
+    ".............UUUuUUU.............",
+    "......SSSS..UUUUuUUUU..SSSS......",
+    ".....SSSSSUUUUUUuUUUUUUSSSSS.....",
+    ".....SSSSUUUUUUUuUUUUUUUSSSS.....",
+    "....SSSSSSUuUUUUuUUUUuUSSSSSS....",
+    "....SSSSSSUUuUUUuUUUuUUSSSSSS....",
+    "....SSSSSSLUUuUUuUUuUULSSSSSS....",
+    "....SSSSSLLLUUuUuUuUULLLSSSSS....",
+    ".....SSSSLLLUUUUuUUUULLLSSSS.....",
+    ".....STTSLLLLUUUuUUULLLLSTTS.....",
+    ".....TTTTLLLLLUUuUULLLLLTTTT.....",
+    "....TTtTTTLLLLUUuUULLLLTTTtTT....",
+    "....TTtTTTLLLLLUuULLLLLTTTtTT....",
+    "....TTtTTTLLLLLUuULLLLLTTTtTT....",
+    "....TTtTTTLLLLLLuLLLLLLTTTtTT....",
+    "....TTtTTTLLLLLLWLLLLLLTTTtTT....",
+    "....TTtTTT.LLWWWwWWWLL.TTTtTT....",
+    ".....TTTT..LLWWWwWWWLL..TTTT.....",
+    "....FFFFFFALLWWWwWWWLLAFFFFFF....",
+    "....FFfFFFAAWWWWwWWWWAAFFFfFF....",
+    "....FFfFFFAAAWWWwWWWAAAFFFfFF....",
+    "...FFFfFFFAAAWWWwWWWAAAFFFfFFF...",
+    "...FFfFFF.AAGGGWwWGGGAA.FFFfFF...",
+    "...FFfFFF.AGGGGGgGGGGGA.FFFfFF...",
+    "....FfFFF..GGGGGgGGGGG..FFFfF....",
+    "....FFFFF.GGGGGGgGGGGGG.FFFFF....",
+    "...rrrrrr.GGGGGGgGGGGGG.rrrrrr...",
+    "....kkkk..GGGGGGgGGGGGG..kkkk....",
+    "...kkkkkk.GGGGGGgGGGGGG.kkkkkk...",
+    "...kkkkkk..GGGGGgGGGGG..kkkkkk...",
+    "....kkkk...GGGGGgGGGGG...kkkk....",
+    ".....kk...HHHHHH.HHHHHH...kk.....",
+    "..........HHHhHH.HHhHHH..........",
+    "..........HHHhHH.HHhHHH..........",
+    "..........HHHhHH.HHhHHH..........",
+    "..........HHHhHH.HHhHHH..........",
+    "..........HHHhHH.HHhHHH..........",
+    "...........HHhHH.HHhHH...........",
+    "...........HHhHH.HHhHH...........",
+    "...........HHhHH.HHhHH...........",
+    "............HhHH.HHhH............",
+    "...........kkkkk.kkkkk...........",
+    "...........kVVkk.kkVVk...........",
+    "...........VvVV...VVvV...........",
+    "..........VVvVVV.VVVvVV..........",
+    "..........VVvVVV.VVVvVV..........",
+    "..........VVvVVV.VVVvVV..........",
+    "..........VVvVVV.VVVvVV..........",
+    "..........VVVVVV.VVVVVV..........",
+    "..........oooooo.oooooo..........",
+    "..........oooooo.oooooo..........",
+    "..........oooooo.oooooo..........",
+    ".........ooooooo.ooooooo.........",
+    ".........ooooooo.ooooooo.........",
 )
 
 private val MUSCLE_OF = mapOf(
@@ -99,23 +178,28 @@ private val MUSCLE_OF = mapOf(
 )
 
 private val FIXED = mapOf(
-    'h' to Color(0xFF8A5A2B), 'b' to Color(0xFF3A2016), 'k' to Color(0xFFD9A57A), 'e' to Color(0xFF2A1A10),
-    'm' to Color(0xFF4A2A1A), 'r' to Color(0xFF4A2A1A), 'n' to Color(0xFF4A2A1A), 'y' to Color(0xFFF2C14E),
+    'k' to Color(0xFFE8ECF5), 'r' to Color(0xFF8A93B8), 'e' to Color(0xFF1B2A5E), 'y' to Color(0xFFBFE6FF),
+    'n' to Color(0xFF8E96B0), 'o' to Color(0xFFC9CEDD),
 )
+
+/** Muscle for a grid letter: upper case = the muscle, lower case = a detail line inside it. */
+private fun muscleAt(ch: Char?): Muscle? = ch?.let { MUSCLE_OF[it.uppercaseChar()] }
+
+private fun Color.darker(f: Float = 0.72f) = Color(red * f, green * f, blue * f, alpha)
 
 /** Heat levels by weekly sets (fractional). 10–20 a week is the usual target for growth. */
 private val HEAT = listOf(
-    0.0 to Color(0xFF5A4636),   // rested
-    0.5 to Color(0xFFE9D08A),   // a little
-    4.0 to Color(0xFFE8A13A),   // warming up
-    10.0 to Color(0xFFDE5A2C),  // on target
-    20.0 to Color(0xFFA8201C),  // a lot
+    0.0 to Color(0xFF3A4064),   // resting
+    0.5 to Color(0xFF4FB3BF),   // a little
+    4.0 to Color(0xFFF2D35B),   // warming up
+    10.0 to Color(0xFFF08A3C),  // on target
+    20.0 to Color(0xFFE2445C),  // a lot
 )
 
 fun heatColor(sets: Double): Color = HEAT.last { sets >= it.first }.second
 
 @Composable
-fun CowboyFigure(sets: Map<Muscle, Double>, back: Boolean, modifier: Modifier = Modifier) {
+fun AstronautFigure(sets: Map<Muscle, Double>, back: Boolean, modifier: Modifier = Modifier) {
     val grid = if (back) BACK else FRONT
     val cols = grid[0].length
     val rows = grid.size
@@ -123,20 +207,25 @@ fun CowboyFigure(sets: Map<Muscle, Double>, back: Boolean, modifier: Modifier = 
         val p = size.width / cols
         grid.forEachIndexed { y, row ->
             row.forEachIndexed { x, ch ->
-                val c = MUSCLE_OF[ch]?.let { heatColor(sets[it] ?: 0.0) } ?: FIXED[ch]
+                val m = muscleAt(ch)
+                val c = when {
+                    m == null -> FIXED[ch]
+                    ch.isLowerCase() -> heatColor(sets[m] ?: 0.0).darker()
+                    else -> heatColor(sets[m] ?: 0.0)
+                }
                 if (c != null) drawRect(c, Offset(x * p, y * p), Size(p + 0.5f, p + 0.5f))
             }
         }
         // thin seams between different muscles so same-coloured neighbours stay readable
-        val seam = Color(0x66000000)
-        val t = p * 0.18f
+        val seam = Color(0x990D1024)
+        val t = p * 0.25f
         grid.forEachIndexed { y, row ->
             row.forEachIndexed { x, ch ->
-                if (ch !in MUSCLE_OF) return@forEachIndexed
-                val right = row.getOrNull(x + 1)
-                if (right != null && right != ch && right in MUSCLE_OF) drawRect(seam, Offset((x + 1) * p - t / 2, y * p), Size(t, p))
-                val below = grid.getOrNull(y + 1)?.getOrNull(x)
-                if (below != null && below != ch && below in MUSCLE_OF) drawRect(seam, Offset(x * p, (y + 1) * p - t / 2), Size(p, t))
+                val m = muscleAt(ch) ?: return@forEachIndexed
+                val right = muscleAt(row.getOrNull(x + 1))
+                if (right != null && right != m) drawRect(seam, Offset((x + 1) * p - t / 2, y * p), Size(t, p))
+                val below = muscleAt(grid.getOrNull(y + 1)?.getOrNull(x))
+                if (below != null && below != m) drawRect(seam, Offset(x * p, (y + 1) * p - t / 2), Size(p, t))
             }
         }
     }
@@ -147,8 +236,8 @@ fun CowboyFigure(sets: Map<Muscle, Double>, back: Boolean, modifier: Modifier = 
 private fun PersonFigures(name: String, color: Color, sets: Map<Muscle, Double>, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            CowboyFigure(sets, back = false, modifier = Modifier.weight(1f))
-            CowboyFigure(sets, back = true, modifier = Modifier.weight(1f))
+            AstronautFigure(sets, back = false, modifier = Modifier.weight(1f))
+            AstronautFigure(sets, back = true, modifier = Modifier.weight(1f))
         }
         Text(name.uppercase(), style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1)
         val total = sets.values.sum()

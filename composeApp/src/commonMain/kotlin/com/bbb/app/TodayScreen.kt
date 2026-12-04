@@ -159,15 +159,15 @@ fun TodayScreen(vm: MainViewModel, onGoSettings: () -> Unit, onAdd: () -> Unit, 
 @Composable
 private fun Header() {
     val greeting = when (nowHour()) {
-        in 5..11 -> "mornin', partner"
-        in 12..16 -> "howdy, partner"
-        in 17..21 -> "evenin', partner"
-        else -> "midnight chuck wagon?"
+        in 5..11 -> "good morning, commander"
+        in 12..16 -> "afternoon, commander"
+        in 17..21 -> "evening, commander"
+        else -> "midnight snack in orbit?"
     }
     NightBanner {
         Column {
             Text("BROKEBACK BROTHERS", style = MaterialTheme.typography.headlineSmall, color = Lofi.Cream)
-            Text("★ $greeting", style = MaterialTheme.typography.bodyLarge, color = Lofi.Muted)
+            Text("✦ $greeting", style = MaterialTheme.typography.bodyLarge, color = Lofi.Muted)
         }
     }
 }

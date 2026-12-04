@@ -71,7 +71,7 @@ fun BrosScreen(vm: MainViewModel, onGoSettings: () -> Unit) {
             NightBanner(height = 110.dp) {
                 Column(Modifier.padding(16.dp)) {
                     Text("BROS", style = MaterialTheme.typography.headlineSmall, color = Lofi.Cream)
-                    Text("ride together, grow together", style = MaterialTheme.typography.bodyLarge, color = Lofi.Muted)
+                    Text("same orbit, same goals", style = MaterialTheme.typography.bodyLarge, color = Lofi.Muted)
                 }
             }
         }

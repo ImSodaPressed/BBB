@@ -39,21 +39,21 @@ import kotlin.math.roundToInt
 
 // ---------------------------------------------------------------- lofi night palette
 
-/** Dusk-on-the-range palette (names kept from MacroTrack's original lo-fi theme). */
+/** Deep-space palette (names kept from MacroTrack's original lo-fi theme). */
 object Lofi {
-    val Night = Color(0xFF1E140E)       // background: dark leather
-    val Panel = Color(0xFF2B1D14)       // cards
-    val PanelHi = Color(0xFF3A2719)
-    val Border = Color(0xFF7A5434)      // saddle brown
-    val Shadow = Color(0xFF120B07)
-    val Cream = Color(0xFFF2E3C6)       // text: parchment
-    val Muted = Color(0xFFC2A887)       // dusty tan
-    val Peach = Color(0xFFE8873A)       // primary / calories: sunset orange
-    val Pink = Color(0xFFD9614C)        // protein: rust
-    val Butter = Color(0xFFF2C14E)      // carbs: gold
-    val Mint = Color(0xFF8DB36F)        // fat: cactus green
-    val Lavender = Color(0xFF5FB3AE)    // accent: turquoise
-    val Red = Color(0xFFE5533D)
+    val Night = Color(0xFF0D1024)       // background: deep space
+    val Panel = Color(0xFF171B36)       // cards
+    val PanelHi = Color(0xFF22274A)
+    val Border = Color(0xFF3E4680)
+    val Shadow = Color(0xFF06070F)
+    val Cream = Color(0xFFE8ECFF)       // text: starlight
+    val Muted = Color(0xFF9AA3CF)
+    val Peach = Color(0xFFFF9F5A)       // primary / calories: rocket flame
+    val Pink = Color(0xFFFF6FAE)        // protein: nebula pink
+    val Butter = Color(0xFFFFD866)      // carbs: star yellow
+    val Mint = Color(0xFF5EE0B5)        // fat: alien green
+    val Lavender = Color(0xFF6EC8FF)    // accent: ion blue
+    val Red = Color(0xFFFF5C6C)
 }
 
 

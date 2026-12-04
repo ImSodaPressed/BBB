@@ -7,7 +7,7 @@ struct iOSApp: App {
         WindowGroup {
             ComposeView()
                 .ignoresSafeArea()
-                .background(Color(red: 0x1E / 255.0, green: 0x14 / 255.0, blue: 0x0E / 255.0))
+                .background(Color(red: 0x0D / 255.0, green: 0x10 / 255.0, blue: 0x24 / 255.0))
                 .preferredColorScheme(.dark)
         }
     }
