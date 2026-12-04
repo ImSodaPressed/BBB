@@ -35,7 +35,7 @@ jobs:
           if [ -z "$ANDROID_KEY_PASSWORD" ]; then
             echo "::warning::ANDROID_KEY_PASSWORD secret not set: this APK uses a throwaway key, so installing it means uninstalling the old one first (see README)."
           elif ! keytool -list -keystore composeApp/release.keystore -storepass "$ANDROID_KEY_PASSWORD" >/dev/null 2>&1; then
-            echo "::error::The ANDROID_KEY_PASSWORD secret doesn't unlock composeApp/release.keystore. Open Settings → Secrets and variables → Actions, click the pencil next to ANDROID_KEY_PASSWORD and paste the password again (20 letters and numbers, nothing else)."
+            echo "::error::The ANDROID_KEY_PASSWORD secret doesn't unlock composeApp/release.keystore. Open Settings → Secrets and variables → Actions, click the pencil next to ANDROID_KEY_PASSWORD and paste the password again (16 letters and numbers, nothing else)."
             exit 1
           fi
           chmod +x gradlew && ./gradlew :composeApp:assembleRelease --no-daemon --stacktrace
