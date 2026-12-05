@@ -680,6 +680,7 @@ class MainViewModel {
     var routines by mutableStateOf(store.loadRoutines())
         private set
     var weights by mutableStateOf(store.loadWeights().sortedBy { it.date })
+        private set
 
     // ---------------------------------------------------------------- today's missions
     var missions by mutableStateOf(store.loadMissions())
@@ -702,7 +703,6 @@ class MainViewModel {
         ticks = (ticks.filter { it.date != date && it.date >= cutoff } + MissionTicks(date, next)).filter { it.ids.isNotEmpty() }
         store.saveTicks(ticks)
     }
-        private set
 
     val dayWorkouts: List<Workout> get() = workouts.filter { it.date == date.toString() }.sortedBy { it.id }
     val records: List<PersonalRecord> get() = Exercises.records(workouts)
