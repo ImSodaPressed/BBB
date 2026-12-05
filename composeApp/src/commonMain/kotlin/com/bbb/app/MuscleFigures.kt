@@ -28,149 +28,257 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /*
- * Astronauts, front and back. Upper-case letters are muscles, coloured by this week's sets; lower-case
- * letters are detail lines inside a muscle (pec split, six-pack, quad teardrop) drawn a shade darker.
+ * Astronauts, front and back (44 x 120). Upper-case letters are muscles, coloured by this week's sets;
+ * lower-case letters are detail lines inside a muscle (pec split, six-pack, quad sweep) drawn a shade darker.
  *   C chest  S shoulders  U upper back/traps  L lats  W lower back  B biceps  T triceps  F forearms
  *   A abs  G glutes  Q quads  H hamstrings  V calves
- *   k suit/helmet  r helmet ring and cuffs  e visor  y visor glint/badge  n collar and hips  o moon boots
- * Drawn from tools/draw_figures.py.
+ *   k suit/helmet  r rings, belt and cuffs  e visor  y visor glint  d gold visor rim  m gloves  o boots  z soles
+ * Drawn by tools/draw_astronaut.py; outlines and light/shadow edges are added when drawn.
  */
 private val FRONT = listOf(
-    "..............kkkkk..............",
-    ".............kkkkkkk.............",
-    "............kkkkkkkkk............",
-    "...........kkkkeeekkkk...........",
-    "..........kkkeyeeeeekkk..........",
-    "..........kkeyyeeeeeekk..........",
-    "..........kkeeeeeeeeekk..........",
-    "..........kkeeeeeeeeekk..........",
-    "..........kkeeeeeeeeekk..........",
-    "...........kkeeeeeeekk...........",
-    "............kkkeeekkk............",
-    "...........rrrUrrrUrrr...........",
-    ".............UUnnnUU.............",
-    "......SSSS..UUUnnnUUU..SSSS......",
-    ".....SSSSSCCCCCCcCCCCCCSSSSS.....",
-    ".....SSSSSCCCCCCcCCCCCCSSSSS.....",
-    "....SSSSSCCCCCCCcCCCCCCCSSSSS....",
-    "....SSSSSCCCCCCCcCCCCCCCSSSSS....",
-    "....SSSSSCCCCCCCcCCCCCCCSSSSS....",
-    "....SSSSSSCCCCCCcCCCCCCSSSSSS....",
-    ".....SSSSScCCCCCcCCCCCcSSSSS.....",
-    ".....SBBSSAccCCCcCCCccASSBBS.....",
-    ".....BBBBSAAAcccccccAAASBBBB.....",
-    "....BBbBBBAAaAAAaAAAaAABBBbBB....",
-    "....BBbBBBAAaAAAaAAAaAABBBbBB....",
-    "....BBbBBBAAaAAAaAAAaAABBBbBB....",
-    "....BBBbBBAAaaaaaaaaaAABBbBBB....",
-    "....BBBbBBAAaAAAaAAAaAABBbBBB....",
-    "....BBBbBBAAaAAAaAAAaAABBbBBB....",
-    ".....BBBB.AAaaaaaaaaaAA.BBBB.....",
-    "....FFFFFF.AaAAAaAAAaA.FFFFFF....",
-    "....FFfFFF.AaAAAaAAAaA.FFFfFF....",
-    "....FFfFFF.AaaaaaaaaaA.FFFfFF....",
-    "...FFFfFFF.AaAAAaAAAaA.FFFfFFF...",
-    "...FFfFFF.n.AAAAaAAAA.n.FFFfFF...",
-    "...FFfFFF.rrrnnnnnnnrrr.FFFfFF...",
-    "....FfFFF.nnnrrryrrrnnn.FFFfF....",
-    "....FFFFF.nnnnnnnnnnnnn.FFFFF....",
-    "...rrrrrr.nnnnnnnnnnnnn.rrrrrr...",
-    "....kkkk..nnnnnnnnnnnnn..kkkk....",
-    "...kkkkkk.nnnnnnnnnnnnn.kkkkkk...",
-    "...kkkkkk.QQQQQQnQQQQQQ.kkkkkk...",
-    "....kkkk..QQQQQQ.QQQQQQ..kkkk....",
-    ".....kk...QqQQQQ.QQQQqQ...kk.....",
-    "..........QqQQQQ.QQQQqQ..........",
-    "..........QQqQQQ.QQQqQQ..........",
-    "..........QQqQQQ.QQQqQQ..........",
-    "..........QQQqQQ.QQqQQQ..........",
-    "..........QQQqQQ.QQqQQQ..........",
-    "...........QQqQQ.QQqQQ...........",
-    "...........QQQqQ.QqQQQ...........",
-    "...........QQQqQ.QqQQQ...........",
-    "............kkkQ.Qkkk............",
-    "...........kkkkk.kkkkk...........",
-    "...........kkkkk.kkkkk...........",
-    "...........kkkkk.kkkkk...........",
-    "..........VVVVVV.VVVVVV..........",
-    "..........VVVvVV.VVvVVV..........",
-    "...........VVvVV.VVvVV...........",
-    "...........VVvVV.VVvVV...........",
-    "...........VVvVV.VVvVV...........",
-    "...........VVvVV.VVvVV...........",
-    "..........oooooo.oooooo..........",
-    "..........oooooo.oooooo..........",
-    ".........ooooooo.ooooooo.........",
-    ".........ooooooo.ooooooo.........",
+    "............................................",
+    "....................kkkkk...................",
+    ".................kkkkkkkkkk.................",
+    "................kkkkkkkkkkkk................",
+    "...............kkkkkkkkkkkkkkk..............",
+    "..............kkkkkkddddkkkkkk..............",
+    ".............kkkkkdeeeeeeddkkkk.............",
+    ".............kkkdeeeeeeeeeedkkkk............",
+    "............kkkdeeyyyeeeeeeedkkk............",
+    "............kkkdeyyyyyyyeeeeekkk............",
+    "............kkdeeyyyyeeeeeeeedkk............",
+    "............kkdeeeeyeeeeeeeeedkkk...........",
+    "............kkdeeeeeeeeeeeeeedkkk...........",
+    "............kkdeeeeeeeeeeeeeedkkk...........",
+    "............kkdeeeeeeeeeeeeeedkk............",
+    "............kkkdeeeeeeeeeeeeekkk............",
+    "............kkkdeeeeeeeeeeeedkkk............",
+    ".............kkkdeeeeeeeeeedkkk.............",
+    ".............kkkkkdeeeeeeddkkkk.............",
+    "..............kkkkkkddddkkkkkk..............",
+    "...............kkkkkkkkkkkkkk...............",
+    "................rrrrrrrrrrrrr...............",
+    "............ooorrrrrrrrrrrrrroooo...........",
+    "...........ooooorrrrrrrrrrrrroooo...........",
+    "...........ooooorrrrrrrrrrrrroooo...........",
+    "...........oooooo..........oooooo...........",
+    ".......SSSSSkkkkkkkkkkkkkkkkkkkkoSSSS.......",
+    "......SSSSSSSCCCCCCCkkkkCCCCCCCkSSSSSS......",
+    ".....SSSSSSSSCCCCCCCCCcCCCCCCCCSSSSSSSS.....",
+    ".....SSSSSSSSCCCCCCCCCcCCCCCCCCSSSSSSSSS....",
+    "....SSSSSSSSSCCCCCCCCCcCCCCCCCCSSSSSSSSS....",
+    "....SSSSSSSSSCCCCCCCCCcCCCCCCCCCSSSSSSSS....",
+    "....SSSSSSSSCCCCCCCCCCcCCCCCCCCCSSSSSSSS....",
+    "....kSSSSSSSSCCCCCCCCCcCCCCCCCCCSSSSSSSk....",
+    "....kSSSSSSSSCCCCCCCCCcCCCCCCCCSSSSSSSSkk...",
+    "....kkSSSSSSkCcCCCCCCCcCCCCCCcCkSSSSSSkkk...",
+    "....kkkkSSkkkCccCCCCCCcCCCCCCcCkkkSSkkkkk...",
+    "....kkkkkkkkkCCccCCCCCcCCCCCccCkkkkkkkkkk...",
+    "...kBBBBBBBkkkCCcCCCCCcCCCCccCkkkkBBBBBBk...",
+    "...kBBBBBBkkkkkCccCCCkcCCCccCkkkkkBBBBBBk...",
+    "...kBBBBBBkkkkAkkCCkkkkkkCCkkkAkkkBBBBBBk...",
+    "...kBBBBBBkkkkAAAkkkkkkkkkkkAAAkkkBBBBBBk...",
+    "....BBBBBBkkkAAAAkAAAAaAAAAAAAAkkkBBBBBBB...",
+    "....BBBBBBkkkAAAAkAAAAaAAAAAAAAkkkBBBBBBB...",
+    "....BBBBBBkkkAAAAkAAAAaAAAAAAAAkkkBBBBBBB...",
+    "....BBBBBBkkkAAAAkAAAAaAAAAAAAAkkkBBBBBBB...",
+    "...kBBBBBBkkkAAAAAaaaaaaaaAAAAAkkkBBBBBBk...",
+    "...kBBBBBBkkkAAAAAAAAAaAAAAAAAAkkkBBBBBBB...",
+    "...kBBBBBBkkkAAAAAAAAAaAAAAAAAAkkkBBBBBBB...",
+    "...kBBBBBBkokAAAAAAAAAaAAAAAAAAkkkBBBBBBB...",
+    "...kBBBBBkk.kkAAAAaaaaaaaaAAAAAk..kBBBBBk...",
+    "...rrrrrrrk.kkAAAAaaaaaaaaAAAAkk..rrrrrrr...",
+    "...rrrrrrr..kkAAAAAAAAaAAAAAAAkk..krrrrrr...",
+    "...FFFfFFF..kkAAAAAAAAaAAAAAAAkk..FFFFfFF...",
+    "...FFFfFFF...kAAAAaaaaaaaaAAAAkk..kFFFfFF...",
+    "...FFFfFFk...kAAAAaaaaaaaaAAAAk...kFFFfFF...",
+    "...FFffFFk...kkkAAAAAAaAAAAAAkk...kFFFfFFk..",
+    "...FFffFFk...kkkkkAAAAaAAAkkkkk...kFFFfFFk..",
+    "...FFffFFk...rrrrrrrddddrrrrrrr...kFFFfFFF..",
+    "...FFffFFk...rrrrrrrddddrrrrrrrr..kFFFfFFF..",
+    "..kFFffFFk..krrrrrrrddddrrrrrrrk..kFFFfFFk..",
+    "..kFFffFFk..kkkkkkkkkkkkkkkkkkkk...FFFfFFF..",
+    "..kFFffFFk..kQQQQQQQQkkQQQQQQQQk...kFFfFFF..",
+    "..kFFfFFF...kQQQQQQQQQQQQQQQQQQk...kFFfFFF..",
+    "..FFFfFFk...kQQQQQQQQQQQQQQQQQQk...kFFfFFF..",
+    "..kFFfFFk...kQQQQQQQQQQQQQQQQQQk...kFFfFFF..",
+    "..rrrkkkk...kQqqQQQQQQkQQQQQQqQQ...kkkkrrrr.",
+    ".rrrrrrrr...kQQqQQQQQQkQQQQQQqQQ...rrrrrrrr.",
+    "...mmmmrr...kQQqQQQQQQkQQQQQqqQQ...rrmmmm...",
+    "..mmmmmm....kQQqQQQQQQkQQQQQqqQQ....mmmmmm..",
+    ".mmmmmmm....kQQqQQQQQQkQQQQQqqQQ....mmmmmmm.",
+    ".mmmmmmmm...kQQqQQQQQQkQQQQQqQQQ....mmmmmmm.",
+    ".mmmmmmmm...kQQqQQQQQQ.QQQQQqQQQ....mmmmmmm.",
+    ".mmmmmmm....QQQqQQQQQQ.QQQQQqQQQ....mmmmmmm.",
+    "..mmmmmm....QQQqqQQQQQ.QQQQQqQQQk...mmmmmm..",
+    "...mmmm.....QQQqqQQQQQ.QQQQQqQQQk....mmmmm..",
+    "............QQQQqQQQQQ.QQQQQqQQQk...........",
+    "............kQQQqQQQQk.QQQQqqQQQ............",
+    "............kQQQqQQQQk.QQQQqqQQk............",
+    "............kQQQqQQQQk.QQQQqqQQk............",
+    "............kQQQqQQQQ..QQQQqQQQk............",
+    "............kQQQqqQQQ..QQQqqQQQk............",
+    "............kQQQQqQQQ..QQQqQQQQk............",
+    "............kQQQQqqQQ..kQQqQQQQk............",
+    "............kkQQQQqQQ..kQqqQQQQk............",
+    "............kkQQQQqqk..kQqQQQQQk............",
+    "............kkQQQQQqk..kqqQQQQkk............",
+    ".............kQQQQQqk..kqQQQQQkk............",
+    ".............kkQQQQkk..kkQQQQkkk............",
+    ".............kkkrrkkk...kkrrkkk.............",
+    ".............kkrrrrrk...rrrrrkk.............",
+    ".............krrrrrr....rrrrrrk.............",
+    ".............krrrrrrk...rrrrrrk.............",
+    ".............kkrrrrkk...krrrrkk.............",
+    ".............kkkkkkkk...kkkkkkk.............",
+    ".............VVVkkkVV..VVkkkVVV.............",
+    ".............VVVkkkVV..VVkkkVVV.............",
+    ".............VVVkkkVV..VVkkkVVV.............",
+    ".............VVVkkkVV..VVkkkVVV.............",
+    "..............VVkkkVV..VVkkkVVV.............",
+    "..............VVkkkVV..VVkkkVVV.............",
+    "..............VVkkkVV..VVkkkVVV.............",
+    "..............VVkkkVV...VkkkVVV.............",
+    "..............VVkkkVV..VVkkkVV..............",
+    "..............VVkkkkk..kkkkkVV..............",
+    "..............kkkkkkk..kkkkkkk..............",
+    "..............rrrrrrr..rrrrrrrr.............",
+    ".............rrrrrrrrr.rrrrrrrr.............",
+    ".............oooooooooooooooooo.............",
+    ".............oooooooooooooooooo.............",
+    ".............ooooooooooooooooooo............",
+    "............oooooooooooooooooooo............",
+    "............oooooooooooooooooooo............",
+    "............oooooooooooooooooooo............",
+    "............oooooooooooooooooooo............",
+    "............ooooooooooooooooooooo...........",
+    "............ooooooooooooooooooooo...........",
+    "...........zzzzzzzzzzzzzzzzzzzzzz...........",
+    "...........zzzzzzzzzzzzzzzzzzzzzz...........",
+    "............................................",
 )
 
 private val BACK = listOf(
-    "..............kkkkk..............",
-    ".............kkkkkkk.............",
-    "............kkkkkkkkk............",
-    "...........kkknnnnnkkk...........",
-    "..........kkkknnnnnkkkk..........",
-    "..........kkkknnnnnkkkk..........",
-    "..........kkkkkkkkkkkkk..........",
-    "..........kkkkkkkkkkkkk..........",
-    "..........kkkkkknkkkkkk..........",
-    "...........kkkkkkkkkkk...........",
-    "............kkkkUkkkk............",
-    "...........rrrrUuUrrrr...........",
-    ".............UUUuUUU.............",
-    "......SSSS..UUUUuUUUU..SSSS......",
-    ".....SSSSSUUUUUUuUUUUUUSSSSS.....",
-    ".....SSSSUUUUUUUuUUUUUUUSSSS.....",
-    "....SSSSSSUuUUUUuUUUUuUSSSSSS....",
-    "....SSSSSSUUuUUUuUUUuUUSSSSSS....",
-    "....SSSSSSLUUuUUuUUuUULSSSSSS....",
-    "....SSSSSLLLUUuUuUuUULLLSSSSS....",
-    ".....SSSSLLLUUUUuUUUULLLSSSS.....",
-    ".....STTSLLLLUUUuUUULLLLSTTS.....",
-    ".....TTTTLLLLLUUuUULLLLLTTTT.....",
-    "....TTtTTTLLLLUUuUULLLLTTTtTT....",
-    "....TTtTTTLLLLLUuULLLLLTTTtTT....",
-    "....TTtTTTLLLLLUuULLLLLTTTtTT....",
-    "....TTtTTTLLLLLLuLLLLLLTTTtTT....",
-    "....TTtTTTLLLLLLWLLLLLLTTTtTT....",
-    "....TTtTTT.LLWWWwWWWLL.TTTtTT....",
-    ".....TTTT..LLWWWwWWWLL..TTTT.....",
-    "....FFFFFFALLWWWwWWWLLAFFFFFF....",
-    "....FFfFFFAAWWWWwWWWWAAFFFfFF....",
-    "....FFfFFFAAAWWWwWWWAAAFFFfFF....",
-    "...FFFfFFFAAAWWWwWWWAAAFFFfFFF...",
-    "...FFfFFF.AAGGGWwWGGGAA.FFFfFF...",
-    "...FFfFFF.AGGGGGgGGGGGA.FFFfFF...",
-    "....FfFFF..GGGGGgGGGGG..FFFfF....",
-    "....FFFFF.GGGGGGgGGGGGG.FFFFF....",
-    "...rrrrrr.GGGGGGgGGGGGG.rrrrrr...",
-    "....kkkk..GGGGGGgGGGGGG..kkkk....",
-    "...kkkkkk.GGGGGGgGGGGGG.kkkkkk...",
-    "...kkkkkk..GGGGGgGGGGG..kkkkkk...",
-    "....kkkk...GGGGGgGGGGG...kkkk....",
-    ".....kk...HHHHHH.HHHHHH...kk.....",
-    "..........HHHhHH.HHhHHH..........",
-    "..........HHHhHH.HHhHHH..........",
-    "..........HHHhHH.HHhHHH..........",
-    "..........HHHhHH.HHhHHH..........",
-    "..........HHHhHH.HHhHHH..........",
-    "...........HHhHH.HHhHH...........",
-    "...........HHhHH.HHhHH...........",
-    "...........HHhHH.HHhHH...........",
-    "............HhHH.HHhH............",
-    "...........kkkkk.kkkkk...........",
-    "...........kVVkk.kkVVk...........",
-    "...........VvVV...VVvV...........",
-    "..........VVvVVV.VVVvVV..........",
-    "..........VVvVVV.VVVvVV..........",
-    "..........VVvVVV.VVVvVV..........",
-    "..........VVvVVV.VVVvVV..........",
-    "..........VVVVVV.VVVVVV..........",
-    "..........oooooo.oooooo..........",
-    "..........oooooo.oooooo..........",
-    "..........oooooo.oooooo..........",
-    ".........ooooooo.ooooooo.........",
-    ".........ooooooo.ooooooo.........",
+    "............................................",
+    "....................kkkkk...................",
+    ".................kkkkkkkkkk.................",
+    "................kkkkkkkkkkkk................",
+    "...............kkkkkkkkkkkkkkk..............",
+    "..............kkkkkkkkkkkkkkkk..............",
+    ".............kkkkkkkkkkkkkkkkkk.............",
+    ".............kkkkkkkkkkkkkkkkkkk............",
+    "............kkkkkkkkkkkkkkkkkkkk............",
+    "............kkkkkkkkkkkkkkkkkkkk............",
+    "............kkkkkkkkkkkkkkkkkkkk............",
+    "............kkkkkkkkkkkkkkkkkkkkk...........",
+    "............kkkkkkkkkkkkkkkkkkkkk...........",
+    "............kkkkkkkkkkkkkkkkkkkkk...........",
+    "............kkkkkkkooooookkkkkkk............",
+    "............kkkkkkkooooookkkkkkk............",
+    "............kkkkkkkkkkkkkkkkkkkk............",
+    ".............kkkkkkkkkkkkkkkkkk.............",
+    ".............kkkkkkkkkkkkkkkkkk.............",
+    "..............kkkkkkkkkkkkkkkk..............",
+    "...............kkkkkkkkkkkkkk...............",
+    "................rrrrrrrrrrrrr...............",
+    "................rrrrrrrrrrrrr...............",
+    "................rrrrrrrrrrrrr...............",
+    "................rrrrrUUrrrrrr...............",
+    "...................UUUuUUU..................",
+    ".......SSSSSkkk.UUUUUUuUUUUU.kkk.SSSS.......",
+    "......SSSSSSSkUUUUUUUUuUUUUUUUkkSSSSSS......",
+    ".....SSSSSSSSUUUUUUUUUuUUUUUUUUSSSSSSSS.....",
+    ".....SSSSSSSSSUUUUUUUUuUUUUUUUUSSSSSSSSS....",
+    "....SSSSSSSSSSUUUUUUUUuUUUUUUUSSSSSSSSSS....",
+    "....SSSSSSSSSSkUUUUUUUuUUUUUUkSSSSSSSSSS....",
+    "....SSSSSSSSSLkkUUUUUUuUUUUUkkSSSSSSSSSS....",
+    "....kSSSSSSSSLLkkUUUUUuUUUUUkLLSSSSSSSSk....",
+    "....kSSSSSSSSLLLkUUUUUuUUUUkLLLSSSSSSSSkk...",
+    "....kkSSSSSSkLLLLkUUUUuUUUULLLLkSSSSSSkkk...",
+    "....kkkkSSkkkLLLLkUUUUuUUUkLLLLkkkSSkkkkk...",
+    "....kkkkkkkkkLLLLLUUUUuUUULLLLLkkkkkkkkkk...",
+    "...kTTTTTTTkkLLLLLkUUUuUUkLLLLLkkkTTTTTTk...",
+    "...kTTTTTTkkkLLLLLkUUUuUUkLLLLLkkkTTTtTTk...",
+    "...kTTttTTkkkLLLLLLkUUuUULLLLLLkkkTTTtTTk...",
+    "...kTTttTTkkkLLLLLLkUUuUkLLLLLLkkkTTTtTTk...",
+    "....TTttTTkkkLLLLLLLUUuUkLLLLLLkkkTTTtTTT...",
+    "....TTttTTkkkLLLLLLLkUukLLLLLLLkkkTTTtTTT...",
+    "....TTttTTkkkLLLLLLLkUukLLLLLLLkkkTTTtTTT...",
+    "....TTttTTkkkkLLLLLLLklLLLLLLLLkkkTTTtTTT...",
+    "...kTTttTTkkkkLLLLLLLklLLLLLLLkkkkTTTtTTk...",
+    "...kTTttTTkkkkLLLLLLLklLLLLLLLkkkkTTTtTTT...",
+    "...kTTttTTkkkkLLLLLLWWwWWLLLLLkkkkTTTtTTT...",
+    "...kTTTTTTk.kkLLLLWWWWwWWWLLLLkkkkTTTtTTT...",
+    "...kTTTTTkk.kkkLLLWWWWwWWWLLLkkk..kTTTTTk...",
+    "...rrrrrrrk.kkkkkLWWWWwWWWLkkkkk..rrrrrrr...",
+    "...rrrrrrr..kkkkkkWWWWwWWWkkkkkk..krrrrrr...",
+    "...FFFFFFF..kkkkkkWWWWwWWWkkkkkk..FFFFFFF...",
+    "...FFFFFFF...kkkkkWWWWwWWWWkkkkk..kFFFFFF...",
+    "...FFFFFFk...kkkkkWWWWwWWWWkkkk...kFFFFFF...",
+    "...FFFFFFk...kkkkWWWWWwWWWWkkkk...kFFFFFFk..",
+    "...FFFFFFk...kkkkWWWWWwWWWWkkkk...kFFFFFFk..",
+    "...FFFFFFk...rrrrrrrrrrrrrrrrrr...kFFFFFFF..",
+    "...FFFFFFk...rrrrrrrrrrrrrrrrrrr..kFFFFFFF..",
+    "..kFFFFFFk..krrrrrrrrrrrrrrrrrrk..kFFFFFFk..",
+    "..kFFFFFFk..kkkkkkkkkkkkkkkkkkkk...FFFFFFF..",
+    "..kFFFFFFk..kkkGGGGGkkkkGGGGGkkk...kFFFFFF..",
+    "..kFFFFFF...kkGGGGGGGkkGGGGGGGkk...kFFFFFF..",
+    "..FFFFFFk...kGGGGGGGGGGGGGGGGGGk...kFFFFFF..",
+    "..kFFFFFk...kGGGGGGGGGGGGGGGGGGk...kFFFFFF..",
+    "..rrrkkkk...kGGGGGGGGGGGGGGGGGGk...kkkkrrrr.",
+    ".rrrrrrrr...kGGGGGGGGGGGGGGGGGGk...rrrrrrrr.",
+    "...mmmmrr...kGGGGGGGGGGGGGGGGGGk...rrmmmm...",
+    "..mmmmmm....kkGGGGGGGkkGGGGGGGkk....mmmmmm..",
+    ".mmmmmmm....kkkGGGGGkkkkGGGGGkkk....mmmmmmm.",
+    ".mmmmmmmm...kkkkkkkkkkkkkkkkkkkk....mmmmmmm.",
+    ".mmmmmmmm...kHHHHHHHHHHHHHHHHHHk....mmmmmmm.",
+    ".mmmmmmm....kHHHHHHHHHHHHHHHHHHH....mmmmmmm.",
+    "..mmmmmm....kHHHHHHHHH.HHHHHHHHHk...mmmmmm..",
+    "...mmmm.....HHHHHHHHHH.HHHHHHHHHk....mmmmm..",
+    "............HHHHHHHHHH.HHHHHHHHHk...........",
+    "............HHHHHHHHHH.HHHHHHHHH............",
+    "............HHHHhhHHHH.HHHHhHHHH............",
+    "............HHHHhhHHH..HHHHhHHHH............",
+    "............HHHHhhHHH..HHHHhHHHH............",
+    "............HHHHHhHHH..HHHHhHHHH............",
+    "............HHHHHhHHH..HHHHhHHHH............",
+    "............kHHHHhHHH..HHHHhHHHk............",
+    "............kHHHHhHHH..HHHHhHHHk............",
+    "............kHHHHhHHH..HHHhhHHHk............",
+    "............kkHHHhHHH..HHHhhHHHk............",
+    ".............kHHHhHHH..HHHhhHHkk............",
+    ".............kkkkkkkk..kkkkkkkkk............",
+    ".............kkkkkkkk...kkkkkkk.............",
+    ".............kkkkkkkk...kkkkkkk.............",
+    ".............kkkkkkkk...kkkkkkk.............",
+    ".............kkkkkkkk...kkkkkkk.............",
+    ".............VVVVVVVV..VVVVVVVV.............",
+    ".............VVVVvVVV..VVVvvVVV.............",
+    ".............VVVVvVVV..VVVvvVVV.............",
+    ".............VVVVvVVV..VVVvvVVV.............",
+    ".............VVVVvVVV..VVVvvVVV.............",
+    "..............VVVvVVV..VVVvvVVV.............",
+    "..............VVVvVVV..VVVvvVVV.............",
+    ".............kVVVvVVV..VVVvvVVk.............",
+    "..............VVVvVVV..VVVvvVVk.............",
+    "..............VVVvVVV..VVVvvVVk.............",
+    "..............VVVvVVV..VVVvvVVk.............",
+    "..............VVVVVVV..kVVVVVV..............",
+    "..............kkkkkkk..kkkkkkk..............",
+    "..............rrrrrrr..rrrrrrrr.............",
+    ".............rrrrrrrrr.rrrrrrrr.............",
+    ".............oooooooooooooooooo.............",
+    ".............oooooooooooooooooo.............",
+    ".............ooooooooooooooooooo............",
+    "............oooooooooooooooooooo............",
+    "............oooooooooooooooooooo............",
+    "............oooooooooooooooooooo............",
+    "............oooooooooooooooooooo............",
+    "............ooooooooooooooooooooo...........",
+    "............ooooooooooooooooooooo...........",
+    "...........zzzzzzzzzzzzzzzzzzzzzz...........",
+    "...........zzzzzzzzzzzzzzzzzzzzzz...........",
+    "............................................",
 )
 
 private val MUSCLE_OF = mapOf(
@@ -180,9 +288,12 @@ private val MUSCLE_OF = mapOf(
 )
 
 private val FIXED = mapOf(
-    'k' to Color(0xFFE8ECF5), 'r' to Color(0xFF8A93B8), 'e' to Color(0xFF1B2A5E), 'y' to Color(0xFFBFE6FF),
-    'n' to Color(0xFF8E96B0), 'o' to Color(0xFFC9CEDD),
+    'k' to Color(0xFFE6EAF6), 'r' to Color(0xFF5884E2), 'e' to Color(0xFF1C2860), 'y' to Color(0xFFC8E8FF),
+    'd' to Color(0xFFECBA52), 'm' to Color(0xFFCED4E6), 'o' to Color(0xFF7C84A6), 'z' to Color(0xFF3A3E5C),
 )
+private val OUTLINE = Color(0xFF101226)
+/** Parts that keep a flat colour (no light/shadow edges). */
+private const val FLAT = "eyd"
 
 /** Muscle for a grid letter: upper case = the muscle, lower case = a detail line inside it. */
 private fun muscleAt(ch: Char?): Muscle? = ch?.let { MUSCLE_OF[it.uppercaseChar()] }
@@ -211,34 +322,49 @@ fun heatColor(sets: Double): Color {
     return lerp(c0, c1, ((sets - x0) / (x1 - x0)).toFloat())
 }
 
+private fun Color.lighter(f: Float = 1.12f) = Color((red * f).coerceAtMost(1f), (green * f).coerceAtMost(1f), (blue * f).coerceAtMost(1f), alpha)
+
+/** Colour of every cell for these sets: outline round the figure, lit top-left edges, shaded bottom-right edges. */
+private fun figureColors(grid: List<String>, sets: Map<Muscle, Double>): Array<Color?> {
+    val rows = grid.size; val cols = grid[0].length
+    fun at(x: Int, y: Int): Char = if (y in 0 until rows && x in 0 until cols) grid[y][x] else '.'
+    fun part(c: Char): Char = c.uppercaseChar().takeIf { MUSCLE_OF.containsKey(it) } ?: c
+    return Array(rows * cols) { i ->
+        val x = i % cols; val y = i / cols
+        val ch = at(x, y)
+        if (ch == '.') {
+            if (at(x + 1, y) != '.' || at(x - 1, y) != '.' || at(x, y + 1) != '.' || at(x, y - 1) != '.') OUTLINE else null
+        } else {
+            val m = muscleAt(ch)
+            var c = if (m != null) heatColor(sets[m] ?: 0.0) else FIXED[ch] ?: return@Array null
+            if (m != null && ch.isLowerCase()) c = c.darker(0.68f)
+            else if (ch !in FLAT) {
+                val p = part(ch)
+                if (m != null && (part(at(x - 1, y)) != p || part(at(x, y - 1)) != p)) c = c.lighter()
+                if (part(at(x + 1, y)) != p || part(at(x, y + 1)) != p) c = c.darker(0.78f)
+            }
+            c
+        }
+    }
+}
+
 @Composable
 fun AstronautFigure(sets: Map<Muscle, Double>, back: Boolean, modifier: Modifier = Modifier) {
     val grid = if (back) BACK else FRONT
     val cols = grid[0].length
     val rows = grid.size
+    val colors = remember(sets, back) { figureColors(grid, sets) }
     Canvas(modifier.aspectRatio(cols.toFloat() / rows)) {
         val p = size.width / cols
-        grid.forEachIndexed { y, row ->
-            row.forEachIndexed { x, ch ->
-                val m = muscleAt(ch)
-                val c = when {
-                    m == null -> FIXED[ch]
-                    ch.isLowerCase() -> heatColor(sets[m] ?: 0.0).darker()
-                    else -> heatColor(sets[m] ?: 0.0)
-                }
-                if (c != null) drawRect(c, Offset(x * p, y * p), Size(p + 0.5f, p + 0.5f))
-            }
-        }
-        // thin seams between different muscles so same-coloured neighbours stay readable
-        val seam = Color(0x990D1024)
-        val t = p * 0.25f
-        grid.forEachIndexed { y, row ->
-            row.forEachIndexed { x, ch ->
-                val m = muscleAt(ch) ?: return@forEachIndexed
-                val right = muscleAt(row.getOrNull(x + 1))
-                if (right != null && right != m) drawRect(seam, Offset((x + 1) * p - t / 2, y * p), Size(t, p))
-                val below = muscleAt(grid.getOrNull(y + 1)?.getOrNull(x))
-                if (below != null && below != m) drawRect(seam, Offset(x * p, (y + 1) * p - t / 2), Size(p, t))
+        for (y in 0 until rows) {
+            var x = 0
+            while (x < cols) {
+                val c = colors[y * cols + x]
+                if (c == null) { x++; continue }
+                var e = x + 1
+                while (e < cols && colors[y * cols + e] == c) e++
+                drawRect(c, Offset(x * p, y * p), Size((e - x) * p + 0.5f, p + 0.5f))
+                x = e
             }
         }
     }

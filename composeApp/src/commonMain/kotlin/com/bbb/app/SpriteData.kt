@@ -1660,6 +1660,105 @@ object Sprites {
         "...x.x...",
         "...xxx...",
     ))
+    val FORK = PixelSprite(listOf(
+        "x.x.x..x.",
+        "x.x.x.xx.",
+        "x.x.x.xx.",
+        "xxxxx.xx.",
+        ".xxx..xx.",
+        "..x....x.",
+        "..x....x.",
+        "..x....x.",
+        "..x....x.",
+    ))
+    val CHART = PixelSprite(listOf(
+        ".......xx",
+        ".......xx",
+        "....xx.xx",
+        "....xx.xx",
+        ".xx.xx.xx",
+        ".xx.xx.xx",
+        ".xx.xx.xx",
+        ".........",
+        "xxxxxxxxx",
+    ))
+    val STAR = PixelSprite(listOf(
+        "....x....",
+        "....x....",
+        "...xxx...",
+        "xxxxxxxxx",
+        ".xxxxxxx.",
+        "..xxxxx..",
+        "..xx.xx..",
+        ".xx...xx.",
+        ".x.....x.",
+    ))
+    val BACK = PixelSprite(listOf(
+        "....x....",
+        "...xx....",
+        "..xx.....",
+        ".xxxxxxxx",
+        "xxxxxxxxx",
+        ".xxxxxxxx",
+        "..xx.....",
+        "...xx....",
+        "....x....",
+    ))
+    val LEAF = PixelSprite(listOf(
+        ".....xxxx",
+        "...xxxxxx",
+        "..xxxx.xx",
+        ".xxxx.xxx",
+        ".xxx.xxxx",
+        ".xx.xxxx.",
+        "..x.xxx..",
+        ".x.......",
+        "x........",
+    ))
+    val LIST = PixelSprite(listOf(
+        ".........",
+        "xx.xxxxxx",
+        ".........",
+        ".........",
+        "xx.xxxxxx",
+        ".........",
+        ".........",
+        "xx.xxxxxx",
+        ".........",
+    ))
+    val MSG = PixelSprite(listOf(
+        ".........",
+        "xxxxxxxxx",
+        "x.......x",
+        "x.xx.xx.x",
+        "x.......x",
+        "xxxxxxxxx",
+        "xx.......",
+        "x........",
+        ".........",
+    ))
+    val KEY = PixelSprite(listOf(
+        ".xxx.....",
+        "x...x....",
+        "x...x....",
+        "x...xxxxx",
+        "x...x.x.x",
+        ".xxx..x.x",
+        ".........",
+        ".........",
+        ".........",
+    ))
+    val RUN = PixelSprite(listOf(
+        ".....xx..",
+        ".....xx..",
+        "...xxx...",
+        "..x.xxx..",
+        ".x..xx.x.",
+        "....xx...",
+        "...x..x..",
+        "..x....x.",
+        ".x.....x.",
+    ))
 
     /** Every food icon by name. */
     val FOOD: Map<String, PixelSprite> by lazy { mapOf(

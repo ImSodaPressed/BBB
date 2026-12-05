@@ -114,20 +114,12 @@ fun SettingsScreen(vm: MainViewModel, onSaved: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Column {
-                Text("PLAYER STATS", style = MaterialTheme.typography.headlineSmall, color = Lofi.Peach)
-                Text("Maintenance calorie calculator", style = MaterialTheme.typography.bodyLarge, color = Lofi.Muted)
-            }
+            Text("Your stats set your daily calories and macros.", style = MaterialTheme.typography.bodyMedium, color = Lofi.Muted)
         }
 
         // your account name: what your brother sees on his Bros tab and in messages
         if (vm.account.signedIn) {
             item { AccountNameCard(vm) }
-        }
-
-        // Android only: send your brother a note that pops up in his iPhone app (one way)
-        if (platformName == "Android" && vm.account.signedIn) {
-            item { MessageBroCard(vm) }
         }
 
         item {
@@ -340,7 +332,7 @@ private fun chipColors() = FilterChipDefaults.filterChipColors(
 )
 
 @Composable
-private fun MessageBroCard(vm: MainViewModel) {
+fun MessageBroCard(vm: MainViewModel) {
     val bros = vm.friends.filter { !it.waiting && it.error == null }
     var text by remember { mutableStateOf("") }
     PixelPanel(Modifier.fillMaxWidth(), border = Lofi.Lavender) {

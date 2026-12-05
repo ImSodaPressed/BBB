@@ -48,11 +48,13 @@ import kotlin.math.roundToInt
 private val You = Lofi.Peach
 private val Him = Lofi.Lavender
 
+/** The Comms room. [tab]: 0 compare, 1 his log, 2 messages, 3 codes & account. */
 @Composable
-fun BrosScreen(vm: MainViewModel, onGoSettings: () -> Unit) {
+fun BrosScreen(vm: MainViewModel, tab: Int = 0, onGoSettings: () -> Unit, onCodes: () -> Unit = {}) {
     val account = vm.account
+    val ready = vm.cloud.configured && account.signedIn
 
-    // keep both phones fresh while this tab is open
+    // keep both phones fresh while this room is open
     LaunchedEffect(account.signedIn) {
         if (!account.signedIn) return@LaunchedEffect
         while (true) {
@@ -67,51 +69,94 @@ fun BrosScreen(vm: MainViewModel, onGoSettings: () -> Unit) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item {
-            NightBanner(height = 110.dp) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("BROS", style = MaterialTheme.typography.headlineSmall, color = Lofi.Cream)
-                    Text("same orbit, same goals", style = MaterialTheme.typography.bodyLarge, color = Lofi.Muted)
-                }
+        if (tab == 0) {
+            // who's been working what this week (resets Monday): both of you, front and back
+            item {
+                val start = MuscleMap.weekStart(today()).toString()
+                val mine = MuscleMap.weeklySets(vm.workouts.filter { it.date >= start })
+                val bro = vm.friends.firstOrNull { !it.waiting && it.error == null }
+                val his = bro?.let { f -> f.name to MuscleMap.weeklySets(f.days.filter { it.date >= start }.flatMap { it.workouts }) }
+                WeeklyMuscles(mine, his)
             }
         }
-        // who's been working what this week (resets Monday)
-        item {
-            val start = MuscleMap.weekStart(today()).toString()
-            val mine = MuscleMap.weeklySets(vm.workouts.filter { it.date >= start })
-            val bro = vm.friends.firstOrNull { !it.waiting && it.error == null }
-            val his = bro?.let { f -> f.name to MuscleMap.weeklySets(f.days.filter { it.date >= start }.flatMap { it.workouts }) }
-            WeeklyMuscles(mine, his)
-        }
-        when {
-            !vm.cloud.configured -> item { NotSetUpCard() }
-            !account.signedIn -> item { AuthCard(vm) }
-            else -> {
-                if (!vm.profile.configured) {
-                    item {
-                        PixelPanel(Modifier.fillMaxWidth(), border = Lofi.Peach) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Set up your profile so ${vm.broName ?: "your brother"} sees your calorie goal.", style = MaterialTheme.typography.bodyMedium)
-                                PixelButton("Open setup", onClick = onGoSettings)
+        if (tab != 3 && !ready) {
+            item { ConnectPrompt(vm.cloud.configured, onCodes) }
+        } else if (tab == 0 || tab == 1) {
+            if (account.friends.isEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Add your brother's code to see his progress here.", style = MaterialTheme.typography.bodyMedium, color = Lofi.Muted)
+                        PixelButton("Swap codes", onClick = onCodes, outlined = true, color = Lofi.Lavender)
+                    }
+                }
+            }
+            vm.friends.forEach { f ->
+                item(key = "f_${tab}_${f.uid}") { FriendSection(vm, f, log = tab == 1) }
+            }
+            if (vm.friendsLoading && vm.friends.isEmpty() && account.friends.isNotEmpty()) {
+                item { Row(verticalAlignment = Alignment.CenterVertically) { PixelLoader(Modifier.size(28.dp)); Spacer(Modifier.width(10.dp)); Text("Loading…") } }
+            }
+        } else if (tab == 2) {
+            if (platformName == "Android") item { MessageBroCard(vm) }
+            item { ReceivedMessages(vm) }
+        } else {
+            when {
+                !vm.cloud.configured -> item { NotSetUpCard() }
+                !account.signedIn -> item { AuthCard(vm) }
+                else -> {
+                    if (!vm.profile.configured) {
+                        item {
+                            PixelPanel(Modifier.fillMaxWidth(), border = Lofi.Peach) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Set up your profile so ${vm.broName ?: "your brother"} sees your calorie goal.", style = MaterialTheme.typography.bodyMedium)
+                                    PixelButton("Open Quarters", onClick = onGoSettings)
+                                }
                             }
                         }
                     }
+                    item { YourCodeCard(vm) }
+                    item { AccountCard(vm) }
                 }
-                if (account.friends.isEmpty()) {
-                    item {
-                        Text("Add your brother's code below. Once you've both added each other, his progress shows up here.",
-                            style = MaterialTheme.typography.bodyMedium, color = Lofi.Muted)
-                    }
+            }
+        }
+    }
+}
+
+/** Shown in Comms before you have an account. */
+@Composable
+private fun ConnectPrompt(configured: Boolean, onCodes: () -> Unit) {
+    PixelPanel(Modifier.fillMaxWidth(), border = Lofi.Lavender) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Link up with your brother", style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender)
+            Text(
+                if (configured) "Make an account and swap codes in the Codes tab. Then you'll see each other's food, workouts and weigh-ins here."
+                else "Syncing isn't set up in this build yet. See the Codes tab.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            PixelButton("Go to Codes", onClick = onCodes, color = Lofi.Lavender)
+        }
+    }
+}
+
+/** Messages your brother sent you, newest first. */
+@Composable
+private fun ReceivedMessages(vm: MainViewModel) {
+    val got = vm.friends.flatMap { f ->
+        f.profile?.messages.orEmpty().filter { it.to == vm.account.uid }.map { f.name.ifBlank { "Your brother" } to it }
+    }.sortedByDescending { it.second.sentAt }
+    PixelPanel(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Received", style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender)
+            if (got.isEmpty()) Text(
+                if (platformName == "Android") "Messages are one way for now: you send, he gets a pop-up on his iPhone."
+                else "Nothing yet. When ${vm.broName ?: "your brother"} sends a message it pops up here.",
+                style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
+            )
+            got.take(30).forEach { (from, m) ->
+                Column {
+                    Text("“${m.text}”", style = MaterialTheme.typography.bodyMedium)
+                    Text("$from · ${ago(m.sentAt)}", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
                 }
-                vm.friends.forEach { f ->
-                    item(key = "f_${f.uid}") { FriendSection(vm, f) }
-                }
-                if (vm.friendsLoading && vm.friends.isEmpty() && account.friends.isNotEmpty()) {
-                    item { Row(verticalAlignment = Alignment.CenterVertically) { PixelLoader(Modifier.size(28.dp)); Spacer(Modifier.width(10.dp)); Text("Loading…") } }
-                }
-                // swapping codes lives at the bottom: you only need it once
-                item { YourCodeCard(vm) }
-                item { AccountCard(vm) }
             }
         }
     }
@@ -226,7 +271,7 @@ private fun AccountCard(vm: MainViewModel) {
 // ---------------------------------------------------------------- one brother
 
 @Composable
-private fun FriendSection(vm: MainViewModel, f: MainViewModel.Friend) {
+private fun FriendSection(vm: MainViewModel, f: MainViewModel.Friend, log: Boolean) {
     val name = f.name.trim().ifBlank { "Your brother" }
     when {
         f.waiting -> PixelPanel(Modifier.fillMaxWidth()) {
@@ -244,12 +289,12 @@ private fun FriendSection(vm: MainViewModel, f: MainViewModel.Friend) {
                 PixelButton("Retry", onClick = { vm.refreshFriends() }, outlined = true)
             }
         }
-        else -> FriendProgress(vm, f, name)
+        else -> FriendProgress(vm, f, name, log)
     }
 }
 
 @Composable
-private fun FriendProgress(vm: MainViewModel, f: MainViewModel.Friend, name: String) {
+private fun FriendProgress(vm: MainViewModel, f: MainViewModel.Friend, name: String, log: Boolean) {
     val metric = vm.profile.metric
     val today = today()
     val mine = vm.myDays()
@@ -257,21 +302,24 @@ private fun FriendProgress(vm: MainViewModel, f: MainViewModel.Friend, name: Str
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // header
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
-            Text("YOU vs ${first.uppercase()}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(if (log) "$first's log" else "You vs $first", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             f.days.maxOfOrNull { it.updatedAt }?.takeIf { it > 0 }?.let {
                 Text("updated ${ago(it)}", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
             }
         }
         f.profile?.let { Text("$first's goal: ${it.goal} · ${it.goals.kcal} kcal · ${it.goals.protein} g protein", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted) }
 
-        TodayHeadToHead(vm.dayShare(today.toString()), f.day(today.toString()) ?: DayShare(today.toString(), f.profile?.goals ?: Goals(0, 0, 0, 0)), first, metric)
-        WeekCompare(mine, f.days, first)
-        WeekStrip(mine, f.days, first)
-        WeightCompare(vm, f, first, metric)
-        FriendDayLog(f, first, metric)
-        FriendWorkouts(f, first, metric)
-        FriendRoutines(vm, f, first)
-        TextButton(onClick = { vm.removeFriend(f.uid) }) { Text("REMOVE $first".uppercase(), style = MaterialTheme.typography.labelMedium, color = Lofi.Muted) }
+        if (!log) {
+            TodayHeadToHead(vm.dayShare(today.toString()), f.day(today.toString()) ?: DayShare(today.toString(), f.profile?.goals ?: Goals(0, 0, 0, 0)), first, metric)
+            WeekCompare(mine, f.days, first)
+            WeekStrip(mine, f.days, first)
+            WeightCompare(vm, f, first, metric)
+        } else {
+            FriendDayLog(f, first, metric)
+            FriendWorkouts(f, first, metric)
+            FriendRoutines(vm, f, first)
+            TextButton(onClick = { vm.removeFriend(f.uid) }) { Text("Remove $first", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted) }
+        }
     }
 }
 

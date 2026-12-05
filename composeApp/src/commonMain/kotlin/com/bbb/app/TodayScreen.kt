@@ -36,13 +36,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
+/** Galley › Meals: the day's food by meal. Tap a food to change the amount, + to add to a meal. */
 @Composable
-fun TodayScreen(vm: MainViewModel, onGoSettings: () -> Unit, onAdd: () -> Unit, onTrain: () -> Unit) {
+fun GalleyMeals(vm: MainViewModel, onAdd: () -> Unit) {
     val entries = vm.dayEntries
     val total = vm.sum(entries)
     val targets = vm.targets
     var editing by remember { mutableStateOf<FoodEntry?>(null) }
-    var showStats by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(setOf<Long>()) }
 
     LazyColumn(
@@ -50,35 +50,21 @@ fun TodayScreen(vm: MainViewModel, onGoSettings: () -> Unit, onAdd: () -> Unit, 
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item { Header() }
-        item { DateRow(vm) }
-        if (!vm.profile.configured) {
-            item {
-                PixelPanel(Modifier.fillMaxWidth(), border = Lofi.Peach) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("NEW GAME", style = MaterialTheme.typography.titleMedium, color = Lofi.Peach)
-                        Text("Set up your profile to unlock your daily calorie and macro targets.", style = MaterialTheme.typography.bodyMedium)
-                        PixelButton("Open settings", onClick = onGoSettings)
-                    }
-                }
-            }
-        }
-        item { SummaryCard(total, targets, vm.profile.configured, onStats = { showStats = true }) }
-        item { TrainingCard(vm, onTrain) }
+        item { MealsSummary(total, targets, vm.profile.configured) }
         Meal.entries.forEach { meal ->
             val list = entries.filter { it.meal == meal }
             item(key = "header_${meal.name}") {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("▸ ${meal.label.uppercase()}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Text("${vm.sum(list).kcal.roundToInt()} kcal", style = MaterialTheme.typography.labelLarge, color = Lofi.Muted)
+                    Text(meal.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text("${vm.sum(list).kcal.roundToInt()} kcal", style = MaterialTheme.typography.labelLarge, color = Lofi.Peach)
                     IconButton(onClick = { vm.meal = meal; onAdd() }) {
-                        Sprite(Sprites.PLUS, Modifier.size(16.dp), tint = Lofi.Peach)
+                        Sprite(Sprites.PLUS, Modifier.size(14.dp), tint = Lofi.Peach)
                     }
                 }
             }
             if (list.isEmpty()) {
                 item(key = "empty_${meal.name}") {
-                    Text("— empty slot —", style = MaterialTheme.typography.bodySmall, color = Lofi.Border, modifier = Modifier.padding(start = 4.dp))
+                    Text("Nothing yet · tap + to add", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted, modifier = Modifier.padding(start = 4.dp))
                 }
             }
             // grouped meals ("Sandwich") first as one expandable row, then single foods
@@ -87,7 +73,7 @@ fun TodayScreen(vm: MainViewModel, onGoSettings: () -> Unit, onAdd: () -> Unit, 
                     val open = expanded.contains(gid)
                     val n = vm.sum(members)
                     FoodRow(
-                        name = "🍽 ${members.first().groupName ?: "Meal"}",
+                        name = members.first().groupName ?: "Meal",
                         imageUrl = members.firstNotNullOfOrNull { it.groupPhoto }?.let { photoUri(it) }
                             ?: members.firstNotNullOfOrNull { it.imageUrl },
                         subtitle = "${members.size} items · P ${fmt(n.protein)} · C ${fmt(n.carbs)} · F ${fmt(n.fat)}  ${if (open) "▲" else "▼"}",
@@ -144,8 +130,6 @@ fun TodayScreen(vm: MainViewModel, onGoSettings: () -> Unit, onAdd: () -> Unit, 
         }
     }
 
-    if (showStats) NutrientsScreen(vm, onClose = { showStats = false })
-
     editing?.let { e ->
         EditEntryDialog(
             entry = e,
@@ -153,22 +137,6 @@ fun TodayScreen(vm: MainViewModel, onGoSettings: () -> Unit, onAdd: () -> Unit, 
             onSave = { g -> vm.updateGrams(e.id, g); editing = null },
             onDelete = { vm.deleteEntry(e.id); editing = null },
         )
-    }
-}
-
-@Composable
-private fun Header() {
-    val greeting = when (nowHour()) {
-        in 5..11 -> "good morning, commander"
-        in 12..16 -> "afternoon, commander"
-        in 17..21 -> "evening, commander"
-        else -> "midnight snack in orbit?"
-    }
-    NightBanner {
-        Column {
-            Text("BROKEBACK BROTHERS", style = MaterialTheme.typography.headlineSmall, color = Lofi.Cream)
-            Text("✦ $greeting", style = MaterialTheme.typography.bodyLarge, color = Lofi.Muted)
-        }
     }
 }
 
@@ -182,58 +150,14 @@ fun DateRow(vm: MainViewModel) {
         else -> vm.date.pretty().uppercase()
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { vm.date = vm.date.minusDays(1) }) { Text("◀", style = MaterialTheme.typography.titleMedium) }
+        TextButton(onClick = { vm.date = vm.date.minusDays(1) }) { Text("◀", style = MaterialTheme.typography.titleSmall, color = Lofi.Muted) }
         Text(
-            label,
-            style = MaterialTheme.typography.titleLarge,
+            if (label == "TODAY" || label == "YESTERDAY" || label == "TOMORROW") label.lowercase().replaceFirstChar { it.uppercase() } + " · " + vm.date.pretty() else vm.date.pretty(),
+            style = MaterialTheme.typography.titleSmall,
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f).clickable { vm.date = today() },
         )
-        TextButton(onClick = { vm.date = vm.date.plusDays(1) }) { Text("▶", style = MaterialTheme.typography.titleMedium) }
-    }
-}
-
-@Composable
-private fun SummaryCard(total: Nutrients, t: Targets, configured: Boolean, onStats: () -> Unit) {
-    PixelPanel(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (configured) {
-                val remaining = t.calories - total.kcal.roundToInt()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Sprite(Sprites.HEART, Modifier.size(26.dp), tint = if (remaining >= 0) Lofi.Pink else Lofi.Red)
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            if (remaining >= 0) "$remaining kcal left" else "${-remaining} kcal over",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = if (remaining >= 0) Lofi.Cream else Lofi.Red,
-                        )
-                        Text("${total.kcal.roundToInt()} / ${t.calories} eaten", style = MaterialTheme.typography.bodyMedium, color = Lofi.Muted)
-                    }
-                }
-                StatBar("ENERGY", total.kcal, t.calories.toDouble(), "kcal", Lofi.Peach)
-                StatBar("PROTEIN", total.protein, t.protein.toDouble(), "g", Lofi.Pink)
-                StatBar("CARBS", total.carbs, t.carbs.toDouble(), "g", Lofi.Butter)
-                StatBar("FAT", total.fat, t.fat.toDouble(), "g", Lofi.Mint)
-                PixelButton("Vitamins & minerals", onClick = onStats, icon = Sprites.HEART, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth())
-            } else {
-                Text("${total.kcal.roundToInt()} kcal eaten", style = MaterialTheme.typography.headlineMedium)
-                Text("Protein ${fmt(total.protein)} g · Carbs ${fmt(total.carbs)} g · Fat ${fmt(total.fat)} g", style = MaterialTheme.typography.bodyMedium)
-                PixelButton("Vitamins & minerals", onClick = onStats, icon = Sprites.HEART, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatBar(label: String, value: Double, target: Double, unit: String, color: Color) {
-    val frac = if (target > 0) (value / target).toFloat() else 0f
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row {
-            Text(label, style = MaterialTheme.typography.titleSmall, color = color, modifier = Modifier.weight(1f))
-            Text("${value.roundToInt()} / ${target.roundToInt()} $unit", style = MaterialTheme.typography.labelLarge)
-        }
-        PixelBar(frac, color)
+        TextButton(onClick = { vm.date = vm.date.plusDays(1) }) { Text("▶", style = MaterialTheme.typography.titleSmall, color = Lofi.Muted) }
     }
 }
 
@@ -287,32 +211,19 @@ private fun EditEntryDialog(entry: FoodEntry, onDismiss: () -> Unit, onSave: (Do
     )
 }
 
-/** Today's workouts, calories burned and weigh-in, with a shortcut to the Train tab. */
+/** One line of the day's totals above the meals. */
 @Composable
-private fun TrainingCard(vm: MainViewModel, onTrain: () -> Unit) {
-    val day = vm.date.toString()
-    val ws = vm.dayWorkouts
-    val weight = vm.weightOn(day)
-    val metric = vm.profile.metric
-    PixelPanel(Modifier.fillMaxWidth().clickable(onClick = onTrain)) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Sprite(Sprites.DUMBBELL, Modifier.size(22.dp), tint = Lofi.Lavender)
-                Spacer(Modifier.width(10.dp))
-                Text("TRAINING", style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender, modifier = Modifier.weight(1f))
-                val burned = ws.sumOf { it.kcal }
-                if (burned > 0) Text("${burned.roundToInt()} kcal burned", style = MaterialTheme.typography.labelLarge, color = Lofi.Mint)
-            }
-            if (ws.isEmpty()) {
-                Text("No workout logged. Tap to train or log a run.", style = MaterialTheme.typography.bodyMedium, color = Lofi.Muted)
-            } else ws.forEach { w ->
-                val parts = buildList {
-                    if (w.lifts.isNotEmpty()) add("${w.lifts.size} exercises · ${w.setCount} sets")
-                    w.cardio.forEach { add(Exercises.describe(it, metric)) }
-                }
-                Text("${w.name}: ${parts.joinToString(" · ")}", style = MaterialTheme.typography.bodyMedium)
-            }
-            weight?.let { Text("Weigh-in: ${weightText(it.kg, metric)}", style = MaterialTheme.typography.bodyMedium, color = Lofi.Butter) }
+private fun MealsSummary(total: Nutrients, t: Targets, configured: Boolean) {
+    PixelPanel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${total.kcal.roundToInt()}", style = MaterialTheme.typography.headlineSmall)
+            Text(if (configured) " / ${t.calories} kcal" else " kcal", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
+                modifier = Modifier.weight(1f))
+            Text("P ${total.protein.roundToInt()}", style = MaterialTheme.typography.labelMedium, color = Lofi.Pink)
+            Text(" · ", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted)
+            Text("C ${total.carbs.roundToInt()}", style = MaterialTheme.typography.labelMedium, color = Lofi.Butter)
+            Text(" · ", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted)
+            Text("F ${total.fat.roundToInt()}", style = MaterialTheme.typography.labelMedium, color = Lofi.Mint)
         }
     }
 }

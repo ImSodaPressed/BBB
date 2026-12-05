@@ -31,6 +31,11 @@ import com.bbb.app.generated.Res
 import com.bbb.app.generated.pixelify_sans
 import com.bbb.app.generated.vt323
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,13 +46,14 @@ import kotlin.math.roundToInt
 
 /** Deep-space palette (names kept from MacroTrack's original lo-fi theme). */
 object Lofi {
-    val Night = Color(0xFF0D1024)       // background: deep space
-    val Panel = Color(0xFF171B36)       // cards
+    val Night = Color(0xFF0B0E20)       // background: deep space
+    val Panel = Color(0xFF141834)       // cards
     val PanelHi = Color(0xFF22274A)
+    val Line = Color(0xFF262C55)        // thin card borders and dividers
     val Border = Color(0xFF3E4680)
     val Shadow = Color(0xFF06070F)
     val Cream = Color(0xFFE8ECFF)       // text: starlight
-    val Muted = Color(0xFF9AA3CF)
+    val Muted = Color(0xFF8E97C6)
     val Peach = Color(0xFFFF9F5A)       // primary / calories: rocket flame
     val Pink = Color(0xFFFF6FAE)        // protein: nebula pink
     val Butter = Color(0xFFFFD866)      // carbs: star yellow
@@ -65,7 +71,8 @@ private val base = Typography()
 @Composable
 private fun lofiTypography(): Typography {
     val PixelDisplay = FontFamily(Font(Res.font.pixelify_sans))
-    val PixelBody = FontFamily(Font(Res.font.vt323))
+    @Suppress("UNUSED_VARIABLE") val PixelBody = FontFamily(Font(Res.font.vt323))
+    val Sans = FontFamily.Default
     return Typography(
     displayLarge = base.displayLarge.px(PixelDisplay, 48, 54),
     displayMedium = base.displayMedium.px(PixelDisplay, 40, 46),
@@ -76,12 +83,12 @@ private fun lofiTypography(): Typography {
     titleLarge = base.titleLarge.px(PixelDisplay, 20, 26),
     titleMedium = base.titleMedium.px(PixelDisplay, 17, 22),
     titleSmall = base.titleSmall.px(PixelDisplay, 15, 20),
-    bodyLarge = base.bodyLarge.px(PixelBody, 22, 24),
-    bodyMedium = base.bodyMedium.px(PixelBody, 20, 22),
-    bodySmall = base.bodySmall.px(PixelBody, 18, 20),
-    labelLarge = base.labelLarge.px(PixelBody, 20, 22),
-    labelMedium = base.labelMedium.px(PixelBody, 18, 20),
-    labelSmall = base.labelSmall.px(PixelBody, 16, 18),
+    bodyLarge = base.bodyLarge.px(Sans, 16, 22),
+    bodyMedium = base.bodyMedium.px(Sans, 14, 20),
+    bodySmall = base.bodySmall.px(Sans, 13, 18),
+    labelLarge = base.labelLarge.px(Sans, 14, 18).copy(fontWeight = FontWeight.SemiBold),
+    labelMedium = base.labelMedium.px(Sans, 13, 17).copy(fontWeight = FontWeight.Medium),
+    labelSmall = base.labelSmall.px(Sans, 12, 16),
     )
 }
 
@@ -103,8 +110,8 @@ private val LofiColors = darkColorScheme(
 )
 
 private val LofiShapes = Shapes(
-    extraSmall = CutCornerShape(3.dp), small = CutCornerShape(3.dp), medium = CutCornerShape(4.dp),
-    large = CutCornerShape(5.dp), extraLarge = CutCornerShape(6.dp),
+    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp), extraLarge = RoundedCornerShape(22.dp),
 )
 
 @Composable
@@ -138,10 +145,14 @@ private fun DrawScope.notchedRect(c: Color, x: Float, y: Float, w: Float, h: Flo
 fun PixelPanel(
     modifier: Modifier = Modifier,
     fill: Color = Lofi.Panel,
-    border: Color = Lofi.Border,
+    border: Color = Lofi.Line,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    Box(modifier.pixelBox(fill, border).padding(start = 14.dp, top = 12.dp, end = 17.dp, bottom = 15.dp), content = content)
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier.clip(shape).background(fill).border(1.dp, if (border == Lofi.Border) Lofi.Line else border, shape).padding(14.dp),
+        content = content,
+    )
 }
 
 @Composable
@@ -160,47 +171,37 @@ fun PixelButton(
         else -> Lofi.Night
     }
     val fill = when {
-        outlined -> Lofi.Night
+        outlined -> Color.Transparent
         enabled -> color
         else -> Lofi.PanelHi
     }
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier
-            .pixelBox(fill = fill, border = if (enabled) (if (outlined) color else color.darken()) else Lofi.Border)
+            .clip(shape)
+            .background(fill)
+            .border(1.dp, if (outlined) (if (enabled) color.copy(alpha = 0.6f) else Lofi.Line) else fill, shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(start = 14.dp, top = 9.dp, end = 17.dp, bottom = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) Sprite(icon, Modifier.size(18.dp), tint = fg)
-        Text(text.uppercase(), color = fg, style = MaterialTheme.typography.titleSmall)
+        if (icon != null) Sprite(icon, Modifier.size(16.dp), tint = fg)
+        Text(text, color = fg, style = MaterialTheme.typography.labelLarge)
     }
 }
 
 fun Color.darken(f: Float = 0.7f) = Color(red * f, green * f, blue * f, alpha)
 
-/** Segmented "HP bar" style progress bar. */
+/** Slim rounded progress bar; turns red when over the target. */
 @Composable
-fun PixelBar(fraction: Float, color: Color, modifier: Modifier = Modifier, segments: Int = 20) {
+fun PixelBar(fraction: Float, color: Color, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") segments: Int = 20) {
     val over = fraction > 1.02f
-    val filled = (fraction.coerceIn(0f, 1f) * segments).roundToInt()
-    Canvas(modifier.fillMaxWidth().height(16.dp)) {
-        val p = 2.dp.toPx()
-        notchedRect(Lofi.Border, 0f, 0f, size.width, size.height, p)
-        drawRect(Lofi.Shadow, Offset(p, p), Size(size.width - 2 * p, size.height - 2 * p))
-        val gap = p
-        val inner = size.width - 4 * p
-        val segW = (inner - gap * (segments - 1)) / segments
-        for (i in 0 until segments) {
-            val x = 2 * p + i * (segW + gap)
-            val c = when {
-                i >= filled -> Lofi.PanelHi
-                over -> Lofi.Red
-                else -> color
-            }
-            drawRect(c, Offset(x, 2 * p), Size(segW, size.height - 4 * p))
-            if (i < filled) drawRect(Color.White.copy(alpha = 0.25f), Offset(x, 2 * p), Size(segW, p))
-        }
+    Canvas(modifier.fillMaxWidth().height(8.dp)) {
+        val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+        drawRoundRect(Lofi.Line, cornerRadius = r)
+        val w = size.width * fraction.coerceIn(0f, 1f)
+        if (w > 0f) drawRoundRect(if (over) Lofi.Red else color, size = Size(maxOf(w, size.height), size.height), cornerRadius = r)
     }
 }
 

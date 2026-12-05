@@ -28,6 +28,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,15 +50,6 @@ import okio.FileSystem
 import kotlinx.datetime.toLocalDateTime
 
 val LocalDevice = staticCompositionLocalOf<DeviceActions> { error("DeviceActions not provided") }
-
-enum class Tab(val label: String, val icon: PixelSprite, val inBar: Boolean = true) {
-    TODAY("Today", Sprites.HOME),
-    ADD("Food", Sprites.PLUS),
-    TRAIN("Train", Sprites.DUMBBELL),
-    BROS("Bros", Sprites.BROS),
-    SETTINGS("Setup", Sprites.GEAR),
-    IDEAS("Ideas", Sprites.BULB, inBar = false),
-}
 
 /** One view model for the whole app, made once. */
 private var appViewModel: MainViewModel? = null
@@ -84,8 +77,12 @@ fun App() {
 
 @Composable
 private fun AppContent(vm: MainViewModel, device: DeviceActions) {
-    var tab by rememberSaveable { mutableStateOf(if (vm.profile.configured) Tab.TODAY else Tab.SETTINGS) }
+    var room by rememberSaveable { mutableStateOf(if (vm.profile.configured) Room.BRIDGE else Room.QUARTERS) }
+    val tabs = remember { mutableStateMapOf<Room, Int>() }
+    var gymRequest by remember { mutableStateOf<GymRequest?>(null) }
+    var quickLog by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
+    fun open(r: Room, tab: Int = 0) { tabs[r] = tab; room = r }
 
     // iPhone: look for messages from your brother every 30 seconds while the app is open
     LaunchedEffect(vm.account.signedIn) {
@@ -108,45 +105,58 @@ private fun AppContent(vm: MainViewModel, device: DeviceActions) {
             SnackbarHost(snackbar) { data ->
                 Snackbar(
                     data,
-                    shape = CutCornerShape(4.dp),
+                    shape = RoundedCornerShape(12.dp),
                     containerColor = Lofi.PanelHi,
                     contentColor = Lofi.Cream,
                     dismissActionContentColor = Lofi.Peach,
                 )
             }
         },
-        bottomBar = {
-            NavigationBar(containerColor = Lofi.Panel) {
-                Tab.entries.filter { it.inBar }.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t || (t == Tab.ADD && tab == Tab.IDEAS),
-                        onClick = { tab = t },
-                        icon = { Sprite(t.icon, Modifier.size(22.dp), tint = LocalContentColor.current) },
-                        label = { Text(t.label.uppercase(), style = MaterialTheme.typography.labelMedium) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Lofi.Night,
-                            indicatorColor = Lofi.Peach,
-                            selectedTextColor = Lofi.Peach,
-                            unselectedIconColor = Lofi.Muted,
-                            unselectedTextColor = Lofi.Muted,
-                        ),
-                    )
-                }
-            }
-        },
+        bottomBar = { ShipBottomBar(atBridge = room == Room.BRIDGE, onBridge = { room = Room.BRIDGE }, onQuickLog = { quickLog = true }) },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
-            when (tab) {
-                Tab.TODAY -> TodayScreen(vm, onGoSettings = { tab = Tab.SETTINGS }, onAdd = { tab = Tab.ADD }, onTrain = { tab = Tab.TRAIN })
-                Tab.ADD -> AddScreen(vm, onIdeas = { tab = Tab.IDEAS })
-                Tab.IDEAS -> IdeasScreen(vm, onUse = { tab = Tab.ADD })
-                Tab.TRAIN -> TrainScreen(vm)
-                Tab.BROS -> BrosScreen(vm, onGoSettings = { tab = Tab.SETTINGS })
-                Tab.SETTINGS -> SettingsScreen(vm, onSaved = { tab = Tab.TODAY })
+            val tab = tabs[room] ?: 0
+            Column(Modifier.fillMaxSize()) {
+                if (room != Room.BRIDGE) {
+                    val kicker = if (room == Room.COMMS) "You and ${vm.broName?.substringBefore(' ') ?: "your bro"}" else room.kicker
+                    RoomHeader(room, kicker, onBack = { room = Room.BRIDGE })
+                    RoomTabs(room, tab) { tabs[room] = it }
+                    if (room.dated(tab)) Box(Modifier.padding(horizontal = 12.dp)) { DateRow(vm) }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (room) {
+                        Room.BRIDGE -> BridgeScreen(vm, onOpen = { r, t -> open(r, t) })
+                        Room.GALLEY -> when (tab) {
+                            0 -> GalleyMeals(vm, onAdd = { tabs[Room.GALLEY] = 1 })
+                            1 -> AddScreen(vm, onIdeas = { tabs[Room.GALLEY] = 2 })
+                            2 -> IdeasScreen(vm, onUse = { tabs[Room.GALLEY] = 1 })
+                            else -> NutrientsContent(vm)
+                        }
+                        Room.GYM -> TrainScreen(vm, tab, gymRequest, onRequestDone = { gymRequest = null })
+                        Room.MEDBAY -> MedBayScreen(vm, tab)
+                        Room.COMMS -> BrosScreen(vm, tab, onGoSettings = { open(Room.QUARTERS) }, onCodes = { tabs[Room.COMMS] = 3 })
+                        Room.LOG -> LogRoomScreen(vm, tab)
+                        Room.QUARTERS -> SettingsScreen(vm, onSaved = { room = Room.BRIDGE })
+                    }
+                }
             }
             vm.busy?.let { BusyOverlay(it) }
             device.listeningPrompt?.let { ListeningOverlay(it, onDone = { device.stopListening() }) }
         }
+    }
+
+    if (quickLog) {
+        QuickLogSheet(
+            vm,
+            onDismiss = { quickLog = false },
+            onFood = { quickLog = false; vm.meal = Meal.forNow(); open(Room.GALLEY, 1) },
+            onMyMeals = { quickLog = false; open(Room.GALLEY, 1) },
+            onWorkout = { quickLog = false; gymRequest = GymRequest.NewWorkout; open(Room.GYM, 0) },
+            onRoutine = { r -> quickLog = false; gymRequest = GymRequest.StartRoutine(r); open(Room.GYM, 0) },
+            onCardio = { quickLog = false; gymRequest = GymRequest.Cardio; open(Room.GYM, 0) },
+            onWeigh = { quickLog = false; open(Room.MEDBAY, 0) },
+            onMessage = if (platformName == "Android" && vm.account.signedIn) ({ quickLog = false; open(Room.COMMS, 2) }) else null,
+        )
     }
 
     if (platformName != "Android") {
