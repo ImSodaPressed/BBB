@@ -37,7 +37,16 @@ data class Workout(
 }
 
 @Serializable
-data class RoutineExercise(val exercise: String, val sets: Int, val reps: Int, val kg: Double? = null)
+data class RoutineExercise(
+    val exercise: String, val sets: Int, val reps: Int, val kg: Double? = null,
+    /** Seconds of rest between this exercise's sets; null = [Rest.betweenSets]. */
+    val rest: Int? = null,
+    /** Seconds of rest before the next exercise; null = [Rest.betweenExercises]. */
+    val restAfter: Int? = null,
+) {
+    val restSecs: Int get() = rest ?: Rest.betweenSets(exercise)
+    val restAfterSecs: Int get() = restAfter ?: Rest.betweenExercises(exercise)
+}
 
 /** A saved workout plan ("Push day") that starts a workout in one tap. */
 @Serializable
@@ -115,3 +124,46 @@ fun kgToLb(kg: Double): Double = (kg * LB_PER_KG * 10).roundToInt() / 10.0
 fun toKg(value: Double, metric: Boolean): Double = if (metric) value else value / LB_PER_KG
 fun distanceText(km: Double, metric: Boolean): String = if (metric) "${fmt(km)} km" else "${fmt(km / 1.609344)} mi"
 fun toKm(value: Double, metric: Boolean): Double = if (metric) value else value * 1.609344
+
+/**
+ * Default rest times, by how demanding the exercise is.
+ * - Heavy barbell compounds (squat, deadlift, bench, overhead press, barbell row…): 3 min. ACSM advises
+ *   at least 2–3 min for heavy compound lifts, and Schoenfeld et al. 2016 found 3 min beat 1 min for both
+ *   strength and size in trained lifters.
+ * - Other multi-joint moves (dumbbell/machine presses, pull-ups, dips, lunges, leg press…): 2 min.
+ * - Single-joint isolation (curls, raises, flyes, extensions, leg curls, calves…): 75 s (60–90 s is the
+ *   usual advice; ~2 min was enough for single-joint lifts in Schoenfeld's work).
+ * - Jumps and other explosive power moves: 2 min, so each rep stays fast.
+ * - Core work and conditioning circuits (planks, crunches, burpees, mountain climbers…): 45 s.
+ * Between exercises you also walk over, load the bar and set up, so it's one minute longer than the
+ * exercise's own set rest, kept between 2 and 4 minutes.
+ */
+object Rest {
+    private val HEAVY = setOf("SQUAT", "FRONT_SQUAT", "DEADLIFT", "BENCH", "PRESS_OVERHEAD", "ROW", "RDL", "GOOD_MORNING", "HIP_THRUST")
+    private val COMPOUND = setOf("GOBLET", "BW_SQUAT", "LUNGE", "SPLIT_SQUAT", "STEP_UP", "PISTOL", "LEG_PRESS", "PULLUP", "MUSCLE_UP", "DIP",
+        "BENCH_DIP", "PUSHUP", "PIKE_PU", "HSPU", "INV_ROW", "PULLDOWN", "ROW_SEATED", "CABLE_ROW_STAND", "NORDIC", "SWING", "WALK", "FRONT_LEVER")
+    private val POWER = setOf("JUMP", "BOX_JUMP")
+    private val CORE = setOf("CRUNCH", "SITUP", "VUP", "LYING_LEG_RAISE", "HANG_LEG_RAISE", "HANG_KNEE_RAISE", "HOLLOW", "SUPERMAN", "PLANK",
+        "SIDE_PLANK", "AB_WHEEL", "TWIST", "WOODCHOP", "CABLE_CRUNCH", "LSIT", "HANDSTAND", "BURPEE", "JUMPING_JACK", "MOUNTAIN", "WALL_SIT")
+
+    fun betweenSets(exercise: String): Int {
+        val info = ExerciseCatalog.find(exercise)
+        if (info != null) return when {
+            info.motion in HEAVY && info.equip == Equip.BARBELL -> 180
+            info.motion in HEAVY || info.motion in COMPOUND -> 120
+            info.motion in POWER -> 120
+            info.motion in CORE -> 45
+            else -> 75
+        }
+        val n = exercise.lowercase()
+        return when {
+            listOf("squat", "deadlift", "bench", "press", "row", "pull-up", "pullup", "chin", "dip", "lunge").any { it in n } -> 120
+            listOf("plank", "crunch", "sit-up", "situp", "burpee", "climber", "hold").any { it in n } -> 45
+            else -> 75
+        }
+    }
+
+    fun betweenExercises(exercise: String): Int = (betweenSets(exercise) + 60).coerceIn(120, 240)
+
+    fun label(secs: Int): String = if (secs < 60) "${secs}s" else if (secs % 60 == 0) "${secs / 60} min" else "${secs / 60}:${(secs % 60).toString().padStart(2, '0')}"
+}

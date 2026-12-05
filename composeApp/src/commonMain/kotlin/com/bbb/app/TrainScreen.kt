@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,6 +52,10 @@ sealed class GymRequest {
     object NewWorkout : GymRequest()
     object Cardio : GymRequest()
     class StartRoutine(val routine: Routine) : GymRequest()
+    /** Tapped a routine mission on the Bridge: go on it, or change today's workout. */
+    class Mission(val routine: Routine) : GymRequest()
+    /** Tapped the Train mission: pick a workout, then you're offered mission assist. */
+    object TrainMission : GymRequest()
 }
 
 /** The Gym room. [tab]: 0 workout, 1 routines, 2 exercise library, 3 records. */
@@ -60,19 +65,79 @@ fun TrainScreen(vm: MainViewModel, tab: Int = 0, request: GymRequest? = null, on
     var editingRoutine by remember { mutableStateOf<Routine?>(null) }
     var cardioFor by remember { mutableStateOf(false) }
     val metric = vm.profile.metric
+    // mission flow
+    var editingCtx by remember { mutableStateOf<Routine?>(null) }      // routine the open workout came from (for rest times)
+    var assisting by remember { mutableStateOf<Workout?>(null) }
+    var assistCtx by remember { mutableStateOf<Routine?>(null) }
+    var missionPrompt by remember { mutableStateOf<Routine?>(null) }
+    var assistAsk by remember { mutableStateOf<Pair<Workout, Routine?>?>(null) }
+    var assistNext by remember { mutableStateOf(false) }
+
+    /** Open a workout; on a mission, first ask about mission assist. */
+    fun start(w: Workout, r: Routine?) {
+        if (assistNext) { assistNext = false; assistAsk = w to r } else { editingCtx = r; editing = w }
+    }
 
     LaunchedEffect(request) {
         when (request) {
             null -> return@LaunchedEffect
-            GymRequest.NewWorkout -> editing = Workout(vm.newId(), vm.date.toString(), "Workout")
+            GymRequest.NewWorkout -> start(Workout(vm.newId(), vm.date.toString(), "Workout"), null)
             GymRequest.Cardio -> cardioFor = true
-            is GymRequest.StartRoutine -> editing = vm.workoutFromRoutine(request.routine)
+            is GymRequest.StartRoutine -> start(vm.workoutFromRoutine(request.routine), request.routine)
+            is GymRequest.Mission -> missionPrompt = request.routine
+            GymRequest.TrainMission -> assistNext = true
         }
         onRequestDone()
     }
 
+    missionPrompt?.let { r ->
+        AlertDialog(
+            onDismissRequest = { missionPrompt = null },
+            containerColor = Lofi.Panel,
+            title = { Text("Mission: ${r.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    r.exercises.forEach { e ->
+                        Text("${e.exercise} · ${e.sets} × ${e.reps}" + (e.kg?.let { " · ${weightText(it, metric)}" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    PixelButton("Go on mission", color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(), onClick = {
+                        missionPrompt = null
+                        assistAsk = vm.workoutFromRoutine(r) to r
+                    })
+                    PixelButton("Change today's workout", outlined = true, color = Lofi.Peach, modifier = Modifier.fillMaxWidth(), onClick = {
+                        missionPrompt = null
+                        assistNext = true
+                    })
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { missionPrompt = null }) { Text("Not now", color = Lofi.Muted) } },
+        )
+    }
+    assistAsk?.let { (w, r) ->
+        AlertDialog(
+            onDismissRequest = { assistAsk = null; editingCtx = r; editing = w },
+            containerColor = Lofi.Panel,
+            title = { Text("Mission assist?") },
+            text = { Text("It walks you through every set: the exercise, the weight and reps to hit, and a rest timer between sets and exercises.", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = {
+                TextButton(onClick = { assistAsk = null; assistCtx = r; assisting = w }) { Text("Yes, assist me", color = Lofi.Lavender) }
+            },
+            dismissButton = {
+                TextButton(onClick = { assistAsk = null; editingCtx = r; editing = w }) { Text("No, just log it", color = Lofi.Muted) }
+            },
+        )
+    }
+
+    assisting?.let { w ->
+        MissionAssist(vm, w, assistCtx, onClose = { assisting = null; assistCtx = null })
+        return
+    }
+
     editing?.let { w ->
-        WorkoutEditor(vm, w, onClose = { editing = null }, onSaveRoutine = { editingRoutine = it })
+        WorkoutEditor(vm, w, onClose = { editing = null }, onSaveRoutine = { editingRoutine = it },
+            onAssist = { built -> editing = null; assistCtx = editingCtx; assisting = built })
         editingRoutine?.let { r -> RoutineEditor(vm, r, onClose = { editingRoutine = null }) }
         return
     }
@@ -84,10 +149,16 @@ fun TrainScreen(vm: MainViewModel, tab: Int = 0, request: GymRequest? = null, on
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (tab == 0 && assistNext) item {
+            PixelPanel(Modifier.fillMaxWidth(), border = Lofi.Lavender) {
+                Text("Pick today's workout: start an empty one or tap a routine. Then you can turn on mission assist.",
+                    style = MaterialTheme.typography.bodyMedium, color = Lofi.Lavender)
+            }
+        }
         if (tab == 0) item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PixelButton("Workout", icon = Sprites.DUMBBELL, modifier = Modifier.weight(1f), onClick = {
-                    editing = Workout(vm.newId(), vm.date.toString(), "Workout")
+                    start(Workout(vm.newId(), vm.date.toString(), "Workout"), null)
                 })
                 PixelButton("Cardio", icon = Sprites.HEART, modifier = Modifier.weight(1f), color = Lofi.Mint, onClick = { cardioFor = true })
             }
@@ -100,7 +171,7 @@ fun TrainScreen(vm: MainViewModel, tab: Int = 0, request: GymRequest? = null, on
         if (tab == 0 && vm.routines.isNotEmpty()) item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 vm.routines.sortedBy { it.name.lowercase() }.take(3).forEach { r ->
-                    PixelButton("▶ " + r.name, outlined = true, color = Lofi.Lavender, modifier = Modifier.weight(1f), onClick = { editing = vm.workoutFromRoutine(r) })
+                    PixelButton("▶ " + r.name, outlined = true, color = Lofi.Lavender, modifier = Modifier.weight(1f), onClick = { start(vm.workoutFromRoutine(r), r) })
                 }
             }
         }
@@ -147,7 +218,7 @@ fun TrainScreen(vm: MainViewModel, tab: Int = 0, request: GymRequest? = null, on
                     Text(r.exercises.joinToString(" · ") { "${it.exercise} ${it.sets}×${it.reps}" },
                         style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PixelButton("Start", onClick = { editing = vm.workoutFromRoutine(r) }, color = Lofi.Lavender, modifier = Modifier.weight(1f))
+                        PixelButton("Start", onClick = { start(vm.workoutFromRoutine(r), r) }, color = Lofi.Lavender, modifier = Modifier.weight(1f))
                         PixelButton("Edit", onClick = { editingRoutine = r }, outlined = true, color = Lofi.Muted, modifier = Modifier.weight(1f))
                     }
                 }
@@ -253,7 +324,7 @@ private data class SetText(val reps: String, val weight: String)
 private data class LiftText(val exercise: String, val sets: List<SetText>)
 
 @Composable
-private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Unit, onSaveRoutine: (Routine) -> Unit) {
+private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Unit, onSaveRoutine: (Routine) -> Unit, onAssist: (Workout) -> Unit) {
     val metric = vm.profile.metric
     fun w(kg: Double) = if (kg > 0) weightNum(kg, metric) else ""
     var name by remember { mutableStateOf(initial.name) }
@@ -296,6 +367,14 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
         }
         item {
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        }
+        if (lifts.isNotEmpty()) item {
+            PixelButton("▶ Mission assist", outlined = true, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(), onClick = {
+                // planned sets (even ones with no reps typed yet) go to the assistant
+                onAssist(initial.copy(name = name.trim().ifBlank { "Workout" }, lifts = lifts.map { l ->
+                    LiftLog(l.exercise, l.sets.map { st -> LiftSet(st.reps.trim().toIntOrNull() ?: 8, st.weight.num()?.let { toKg(it, metric) } ?: 0.0) })
+                }.filter { it.sets.isNotEmpty() }, cardio = cardio))
+            })
         }
         itemsIndexed(lifts) { i, l ->
             fun remove() {
@@ -636,14 +715,16 @@ fun CardioDialog(metric: Boolean, bodyKg: Double, initial: CardioLog?, onDismiss
     )
 }
 
-private data class RoutineText(val exercise: String, val sets: String, val reps: String, val weight: String)
+private data class RoutineText(val exercise: String, val sets: String, val reps: String, val weight: String, val rest: String, val restAfter: String)
 
 @Composable
 fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
     val metric = vm.profile.metric
     var name by remember { mutableStateOf(initial.name) }
     var rows by remember {
-        mutableStateOf(initial.exercises.map { RoutineText(it.exercise, it.sets.toString(), it.reps.toString(), it.kg?.let { k -> weightNum(k, metric) } ?: "") })
+        mutableStateOf(initial.exercises.map {
+            RoutineText(it.exercise, it.sets.toString(), it.reps.toString(), it.kg?.let { k -> weightNum(k, metric) } ?: "", it.restSecs.toString(), it.restAfterSecs.toString())
+        })
     }
     var picking by remember { mutableStateOf(false) }
     val exists = vm.routines.any { it.id == initial.id }
@@ -673,6 +754,19 @@ fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
                             OutlinedTextField(r.weight, { v -> update(i) { it.copy(weight = v) } }, label = { Text(unit(metric)) }, singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
                         }
+                        OutlinedTextField(r.rest, { v -> update(i) { it.copy(rest = v.filter(Char::isDigit).take(3)) } },
+                            label = { Text("Rest between sets (seconds)") }, singleLine = true,
+                            supportingText = { Text("Suggested ${Rest.label(Rest.betweenSets(r.exercise))} for this exercise") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        if (i < rows.lastIndex) {
+                            // the break before the next exercise: a bit longer, for walking over and setting up
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+                                Text("↓ rest before next exercise", style = MaterialTheme.typography.labelMedium, color = Lofi.Lavender, modifier = Modifier.weight(1f))
+                                OutlinedTextField(r.restAfter, { v -> update(i) { it.copy(restAfter = v.filter(Char::isDigit).take(3)) } },
+                                    singleLine = true, suffix = { Text("s") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(110.dp))
+                            }
+                        }
                     }
                 }
                 item { PixelButton("Add exercise", icon = Sprites.PLUS, outlined = true, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(), onClick = { picking = true }) }
@@ -681,8 +775,11 @@ fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
                         if (exists) PixelButton("Delete", outlined = true, color = Lofi.Red, modifier = Modifier.weight(1f), onClick = { vm.deleteRoutine(initial); onClose() })
                         PixelButton("Save", color = Lofi.Lavender, modifier = Modifier.weight(1f), enabled = name.isNotBlank() && rows.isNotEmpty(), onClick = {
                             vm.saveRoutine(Routine(initial.id, name.trim(), rows.map {
+                                // keep the suggested times as "default" so better suggestions later still apply
+                                val rest = it.rest.toIntOrNull()?.coerceIn(0, 900)?.takeIf { s -> s != Rest.betweenSets(it.exercise) }
+                                val after = it.restAfter.toIntOrNull()?.coerceIn(0, 900)?.takeIf { s -> s != Rest.betweenExercises(it.exercise) }
                                 RoutineExercise(it.exercise, it.sets.toIntOrNull()?.coerceIn(1, 20) ?: 3, it.reps.toIntOrNull()?.coerceIn(1, 100) ?: 8,
-                                    it.weight.num()?.takeIf { w -> w > 0 }?.let { w -> toKg(w, metric) })
+                                    it.weight.num()?.takeIf { w -> w > 0 }?.let { w -> toKg(w, metric) }, rest, after)
                             }))
                             onClose()
                         })
@@ -694,7 +791,8 @@ fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
     if (picking) {
         ExercisePicker(onDismiss = { picking = false }) { ex ->
             picking = false
-            rows = rows + RoutineText(ex, "3", "8", vm.lastSets(ex)?.lastOrNull()?.kg?.takeIf { it > 0 }?.let { weightNum(it, metric) } ?: "")
+            rows = rows + RoutineText(ex, "3", "8", vm.lastSets(ex)?.lastOrNull()?.kg?.takeIf { it > 0 }?.let { weightNum(it, metric) } ?: "",
+                Rest.betweenSets(ex).toString(), Rest.betweenExercises(ex).toString())
         }
     }
 }

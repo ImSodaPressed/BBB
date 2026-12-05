@@ -680,6 +680,28 @@ class MainViewModel {
     var routines by mutableStateOf(store.loadRoutines())
         private set
     var weights by mutableStateOf(store.loadWeights().sortedBy { it.date })
+
+    // ---------------------------------------------------------------- today's missions
+    var missions by mutableStateOf(store.loadMissions())
+        private set
+    private var ticks by mutableStateOf(store.loadTicks())
+
+    fun saveMissions(list: List<MissionDef>) {
+        // the built-in four can be reordered but never dropped
+        val kept = list + Missions.DEFAULTS.filter { d -> list.none { it.kind == d.kind } }
+        missions = kept
+        store.saveMissions(kept)
+    }
+
+    fun ticked(date: String, id: Long): Boolean = ticks.any { it.date == date && id in it.ids }
+
+    fun toggleTick(date: String, id: Long) {
+        val cur = ticks.firstOrNull { it.date == date }?.ids.orEmpty()
+        val next = if (id in cur) cur - id else cur + id
+        val cutoff = today().minusDays(60).toString()
+        ticks = (ticks.filter { it.date != date && it.date >= cutoff } + MissionTicks(date, next)).filter { it.ids.isNotEmpty() }
+        store.saveTicks(ticks)
+    }
         private set
 
     val dayWorkouts: List<Workout> get() = workouts.filter { it.date == date.toString() }.sortedBy { it.id }

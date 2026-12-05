@@ -40,6 +40,12 @@ class Store {
     fun loadWeights() = load("weights", ListSerializer(WeighIn.serializer()), emptyList())
     fun saveWeights(list: List<WeighIn>) = save("weights", ListSerializer(WeighIn.serializer()), list)
 
+    fun loadMissions() = load("missions", ListSerializer(MissionDef.serializer()), Missions.DEFAULTS).ifEmpty { Missions.DEFAULTS }
+    fun saveMissions(list: List<MissionDef>) = save("missions", ListSerializer(MissionDef.serializer()), list)
+
+    fun loadTicks() = load("missionTicks", ListSerializer(MissionTicks.serializer()), emptyList())
+    fun saveTicks(list: List<MissionTicks>) = save("missionTicks", ListSerializer(MissionTicks.serializer()), list)
+
     fun loadAccount() = load("account", Account.serializer(), Account())
     fun saveAccount(a: Account) = save("account", Account.serializer(), a)
 

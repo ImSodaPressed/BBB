@@ -26,6 +26,12 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import kotlinx.datetime.isoDayNumber
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -148,31 +154,207 @@ fun ShipBottomBar(atBridge: Boolean, onBridge: () -> Unit, onQuickLog: () -> Uni
 
 // ---------------------------------------------------------------- bridge
 
-/** One of today's orders (missions): what it is, how it's going, and which room handles it. */
-class Order(val title: String, val status: String, val done: Boolean, val room: Room, val tab: Int)
+/** One line of Today's missions as shown: how it's going and where tapping it goes. */
+class Order(
+    val def: MissionDef, val title: String, val status: String, val done: Boolean,
+    val room: Room, val tab: Int, val routine: Routine? = null,
+)
 
-fun todaysOrders(vm: MainViewModel): List<Order> {
+/** The missions for the day on the Bridge, in the order you set. A routine mission replaces "Train" that day. */
+fun todaysMissions(vm: MainViewModel): List<Order> {
     val day = vm.date.toString()
+    val iso = vm.date.dayOfWeek.isoDayNumber
     val eaten = vm.sum(vm.dayEntries)
-    val meals = listOf(Meal.BREAKFAST, Meal.LUNCH, Meal.DINNER).count { m -> vm.dayEntries.any { it.meal == m } }
-    val w = vm.weightOn(day)
     val ws = vm.dayWorkouts
-    val out = mutableListOf(
-        Order("Log your meals", "$meals of 3", meals >= 3, Room.GALLEY, if (meals >= 3) 0 else 1),
-        Order("Weigh in", w?.let { weightText(it.kg, vm.profile.metric) } ?: "not yet", w != null, Room.MEDBAY, 0),
-        Order("Train", ws.firstOrNull()?.name ?: "start a workout", ws.isNotEmpty(), Room.GYM, 0),
-    )
-    if (vm.profile.configured) {
-        val t = vm.targets.protein
-        val left = (t - eaten.protein).roundToInt()
-        out += Order("Hit $t g protein", if (left > 0) "$left g to go" else "done", eaten.protein >= t * 0.95, Room.GALLEY, 3)
+    val defs = vm.missions.filter { it.on(iso) }
+    val hasRoutine = defs.any { d -> d.kind == "routine" && vm.routines.any { it.id == d.routineId } }
+    return defs.mapNotNull { d ->
+        when (d.kind) {
+            "weigh" -> {
+                val w = vm.weightOn(day)
+                Order(d, "Weigh in", w?.let { weightText(it.kg, vm.profile.metric) } ?: "not yet", w != null, Room.MEDBAY, 0)
+            }
+            "meals" -> {
+                val meals = listOf(Meal.BREAKFAST, Meal.LUNCH, Meal.DINNER).count { m -> vm.dayEntries.any { it.meal == m } }
+                Order(d, "Log your meals", "$meals of 3", meals >= 3, Room.GALLEY, if (meals >= 3) 0 else 1)
+            }
+            "train" -> if (hasRoutine) null else Order(d, "Train", ws.firstOrNull()?.name ?: "start a workout", ws.isNotEmpty(), Room.GYM, 0)
+            "protein" -> if (!vm.profile.configured) null else {
+                val t = vm.targets.protein
+                val left = (t - eaten.protein).roundToInt()
+                Order(d, "Hit $t g protein", if (left > 0) "$left g to go" else "done", eaten.protein >= t * 0.95, Room.GALLEY, 3)
+            }
+            "routine" -> vm.routines.firstOrNull { it.id == d.routineId }?.let { r ->
+                val done = ws.isNotEmpty()
+                Order(d, "Mission: ${r.name}", if (done) ws.first().name else "${r.exercises.size} exercises", done, Room.GYM, 0, r)
+            }
+            else -> Order(d, d.text.ifBlank { "Mission" }, if (vm.ticked(day, d.id)) "done" else "tap to tick", vm.ticked(day, d.id), Room.BRIDGE, 0)
+        }
     }
-    return out
 }
 
 @Composable
-fun BridgeScreen(vm: MainViewModel, onOpen: (Room, Int) -> Unit) {
-    val orders = todaysOrders(vm)
+private fun MissionsCard(vm: MainViewModel, onOpen: (Room, Int) -> Unit, onGym: (GymRequest) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    val orders = todaysMissions(vm)
+    ShipCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (editing) "EDIT MISSIONS" else "TODAY'S MISSIONS · ${orders.count { it.done }} OF ${orders.size}",
+                    style = MaterialTheme.typography.labelSmall, color = Lofi.Muted, modifier = Modifier.weight(1f),
+                )
+                Text(
+                    if (editing) "Done" else "Edit", style = MaterialTheme.typography.labelLarge, color = Lofi.Peach,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { editing = !editing }.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+            if (!editing) {
+                if (orders.isEmpty()) Text("No missions today. Tap Edit to add one.", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                orders.forEach { o ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable {
+                            val r = o.routine
+                            when {
+                                r != null -> onGym(GymRequest.Mission(r))
+                                o.def.kind == "train" -> onGym(GymRequest.TrainMission)
+                                o.def.kind == "custom" -> vm.toggleTick(vm.date.toString(), o.def.id)
+                                else -> onOpen(o.room, o.tab)
+                            }
+                        }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Check(o.done)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            o.title, style = MaterialTheme.typography.bodyMedium,
+                            color = if (o.done) Lofi.Muted else if (o.routine != null) Lofi.Lavender else Lofi.Cream,
+                            textDecoration = if (o.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(o.status, style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
+                    }
+                }
+            } else {
+                val list = vm.missions
+                list.forEachIndexed { i, d ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(missionName(vm, d), style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                if (d.builtIn) "built in · ${Missions.daysLabel(d.days)}" else Missions.daysLabel(d.days),
+                                style = MaterialTheme.typography.labelSmall, color = Lofi.Muted,
+                            )
+                        }
+                        SmallIcon("▲", enabled = i > 0) { vm.saveMissions(list.toMutableList().also { it.add(i - 1, it.removeAt(i)) }) }
+                        SmallIcon("▼", enabled = i < list.lastIndex) { vm.saveMissions(list.toMutableList().also { it.add(i + 1, it.removeAt(i)) }) }
+                        if (!d.builtIn) SmallIcon("✕", color = Lofi.Red) { vm.saveMissions(list.filter { it.id != d.id }) }
+                        else Spacer(Modifier.width(40.dp))
+                    }
+                }
+                PixelButton("+ Add mission", outlined = true, color = Lofi.Peach, modifier = Modifier.fillMaxWidth(), onClick = { adding = true })
+                Text(
+                    "The four built-in missions can be moved but not removed. A routine mission replaces Train on its days.",
+                    style = MaterialTheme.typography.labelSmall, color = Lofi.Muted,
+                )
+            }
+        }
+    }
+    if (adding) AddMissionDialog(vm, onDismiss = { adding = false }) { m -> vm.saveMissions(vm.missions + m); adding = false }
+}
+
+private fun missionName(vm: MainViewModel, d: MissionDef): String = when (d.kind) {
+    "weigh" -> "Weigh in"
+    "meals" -> "Log your meals"
+    "train" -> "Train"
+    "protein" -> "Hit your protein"
+    "routine" -> "Mission: " + (vm.routines.firstOrNull { it.id == d.routineId }?.name ?: "deleted routine")
+    else -> d.text
+}
+
+@Composable
+private fun SmallIcon(text: String, enabled: Boolean = true, color: Color = Lofi.Cream, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = MaterialTheme.typography.titleSmall, color = if (enabled) color else Lofi.Line) }
+}
+
+/** Add a routine or your own mission, and pick the days it shows up. */
+@Composable
+private fun AddMissionDialog(vm: MainViewModel, onDismiss: () -> Unit, onAdd: (MissionDef) -> Unit) {
+    var routine by remember { mutableStateOf<Routine?>(null) }
+    var custom by remember { mutableStateOf(vm.routines.isEmpty()) }
+    var text by remember { mutableStateOf("") }
+    var days by remember { mutableStateOf(setOf<Int>()) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Lofi.Panel,
+        title = { Text("Add mission") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PixelButton("Routine", outlined = custom, color = Lofi.Lavender, modifier = Modifier.weight(1f), onClick = { custom = false })
+                    PixelButton("Your own", outlined = !custom, color = Lofi.Peach, modifier = Modifier.weight(1f), onClick = { custom = true })
+                }
+                if (!custom) {
+                    if (vm.routines.isEmpty()) Text("No saved routines yet. Make one in Gym › Routines.", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                    vm.routines.sortedBy { it.name.lowercase() }.forEach { r ->
+                        val on = routine?.id == r.id
+                        val shape = RoundedCornerShape(10.dp)
+                        Row(
+                            Modifier.fillMaxWidth().clip(shape).background(if (on) Lofi.Lavender.copy(alpha = 0.15f) else Lofi.Night)
+                                .border(1.dp, if (on) Lofi.Lavender else Lofi.Line, shape).clickable { routine = r }.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(r.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Text("${r.exercises.size} exercises", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
+                        }
+                    }
+                } else {
+                    androidx.compose.material3.OutlinedTextField(
+                        text, { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("e.g. Drink 3 L of water") },
+                    )
+                }
+                Text("DAYS", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Missions.DAY_LETTERS.forEachIndexed { i, l ->
+                        val d = i + 1
+                        val on = d in days
+                        val shape = RoundedCornerShape(10.dp)
+                        Box(
+                            Modifier.weight(1f).height(40.dp).clip(shape).background(if (on) Lofi.Peach else Lofi.Night)
+                                .border(1.dp, if (on) Lofi.Peach else Lofi.Line, shape).clickable { days = if (on) days - d else days + d },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(l, style = MaterialTheme.typography.labelLarge, color = if (on) Lofi.Night else Lofi.Cream) }
+                    }
+                }
+                Text(
+                    if (days.isEmpty()) "No days picked = every day" else "Shows on " + Missions.daysLabel(days.toList()),
+                    style = MaterialTheme.typography.labelSmall, color = Lofi.Muted,
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                enabled = if (custom) text.isNotBlank() else routine != null,
+                onClick = {
+                    val r = routine
+                    onAdd(
+                        if (custom || r == null) MissionDef(vm.newId(), "custom", text = text.trim(), days = days.sorted())
+                        else MissionDef(vm.newId(), "routine", routineId = r.id, days = days.sorted())
+                    )
+                },
+            ) { Text("Add", color = Lofi.Peach) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel", color = Lofi.Muted) } },
+    )
+}
+
+@Composable
+fun BridgeScreen(vm: MainViewModel, onOpen: (Room, Int) -> Unit, onGym: (GymRequest) -> Unit) {
     val streak = remember(vm.entries) { Progress.streak(vm.myDays(90), today()) }
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -180,15 +362,16 @@ fun BridgeScreen(vm: MainViewModel, onOpen: (Room, Int) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text((if (streak > 0) "Day $streak streak" else "BrokeBack Brothers").uppercase(), style = MaterialTheme.typography.labelSmall, color = Lofi.Butter)
-                    Text("Bridge", style = MaterialTheme.typography.headlineMedium)
+            Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                Column(Modifier.align(Alignment.Center).padding(horizontal = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("BrokeBack Brothers", style = MaterialTheme.typography.headlineLarge, color = Lofi.Peach, textAlign = TextAlign.Center)
+                    Text(if (streak > 0) "Bridge · day $streak streak" else "Bridge", style = MaterialTheme.typography.labelMedium, color = Lofi.Butter)
                 }
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(Lofi.Panel).border(1.dp, Lofi.Line, CircleShape).clickable { onOpen(Room.QUARTERS, 0) },
+                    Modifier.align(Alignment.CenterEnd).size(40.dp).clip(CircleShape).background(Lofi.Panel).border(1.dp, Lofi.Line, CircleShape)
+                        .clickable { onOpen(Room.QUARTERS, 0) },
                     contentAlignment = Alignment.Center,
-                ) { Sprite(Sprites.GEAR, Modifier.size(18.dp), tint = Lofi.Cream) }
+                ) { Sprite(Sprites.GEAR, Modifier.size(16.dp), tint = Lofi.Cream) }
             }
         }
         item { DateRow(vm) }
@@ -203,23 +386,7 @@ fun BridgeScreen(vm: MainViewModel, onOpen: (Room, Int) -> Unit) {
             }
         }
         item { FuelCard(vm, onClick = { onOpen(Room.GALLEY, 3) }) }
-        item {
-            ShipCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Today's orders · ${orders.count { it.done }} of ${orders.size}".uppercase(), style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
-                    orders.forEach { o ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onOpen(o.room, o.tab) }.padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Check(o.done)
-                            Spacer(Modifier.width(10.dp))
-                            Text(o.title, style = MaterialTheme.typography.bodyMedium, color = if (o.done) Lofi.Muted else Lofi.Cream,
-                                textDecoration = if (o.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null, modifier = Modifier.weight(1f))
-                            Text(o.status, style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
-                        }
-                    }
-                }
-            }
-        }
+        item { MissionsCard(vm, onOpen, onGym) }
         item { RoomGrid(vm, onOpen) }
     }
 }

@@ -126,7 +126,7 @@ private fun AppContent(vm: MainViewModel, device: DeviceActions) {
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (room) {
-                        Room.BRIDGE -> BridgeScreen(vm, onOpen = { r, t -> open(r, t) })
+                        Room.BRIDGE -> BridgeScreen(vm, onOpen = { r, t -> open(r, t) }, onGym = { req -> gymRequest = req; open(Room.GYM, 0) })
                         Room.GALLEY -> when (tab) {
                             0 -> GalleyMeals(vm, onAdd = { tabs[Room.GALLEY] = 1 })
                             1 -> AddScreen(vm, onIdeas = { tabs[Room.GALLEY] = 2 })
