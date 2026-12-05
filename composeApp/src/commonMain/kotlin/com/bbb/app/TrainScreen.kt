@@ -412,7 +412,7 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
 
 /**
  * Pick an exercise: search across everything, or browse by muscle group (collapsed until tapped)
- * within Weights or Calisthenics. Each row has a Demo button.
+ * within Weights, Cables or Calisthenics. Each row has a Demo button.
  */
 @Composable
 fun ExercisePicker(onDismiss: () -> Unit, onPick: (String) -> Unit) {
@@ -437,7 +437,8 @@ fun ExercisePicker(onDismiss: () -> Unit, onPick: (String) -> Unit) {
                 if (q.isEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ExerciseKind.entries.forEach { k ->
-                            PixelButton(k.label, outlined = kind != k, color = if (k == ExerciseKind.WEIGHTS) Lofi.Peach else Lofi.Mint,
+                            val c = when (k) { ExerciseKind.WEIGHTS -> Lofi.Peach; ExerciseKind.CABLES -> Lofi.Lavender; ExerciseKind.CALISTHENICS -> Lofi.Mint }
+                            PixelButton(k.label, outlined = kind != k, color = c,
                                 modifier = Modifier.weight(1f), onClick = { kind = k; open = emptySet() })
                         }
                     }
