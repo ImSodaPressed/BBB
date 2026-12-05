@@ -35,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
@@ -151,7 +150,6 @@ fun RankBadge(rank: Int, height: Dp, modifier: Modifier = Modifier) {
         contentDescription = Levels.RANKS[rank.coerceIn(0, Levels.RANKS.lastIndex)],
         modifier = modifier.size(width = height * 0.625f, height = height),
         contentScale = ContentScale.Fit,
-        filterQuality = FilterQuality.High,
     )
 }
 
