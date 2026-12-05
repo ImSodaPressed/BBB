@@ -94,6 +94,9 @@ private fun AppContent(vm: MainViewModel, device: DeviceActions) {
         }
     }
 
+    // XP: re-count whenever anything that finishes a mission changes
+    LaunchedEffect(vm.entries, vm.workouts, vm.weights, vm.missions, vm.routines, vm.profile, today()) { vm.refreshXp() }
+
     LaunchedEffect(vm.message) {
         val m = vm.message ?: return@LaunchedEffect
         snackbar.showSnackbar(m, withDismissAction = true, duration = SnackbarDuration.Long)
@@ -142,6 +145,7 @@ private fun AppContent(vm: MainViewModel, device: DeviceActions) {
                 }
             }
             vm.busy?.let { BusyOverlay(it) }
+            vm.levelUp?.let { (from, to) -> LevelUpOverlay(from, to, onDone = { vm.levelUp = null }) }
             device.listeningPrompt?.let { ListeningOverlay(it, onDone = { device.stopListening() }) }
         }
     }

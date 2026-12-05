@@ -76,7 +76,7 @@ fun BrosScreen(vm: MainViewModel, tab: Int = 0, onGoSettings: () -> Unit, onCode
                 val mine = MuscleMap.weeklySets(vm.workouts.filter { it.date >= start })
                 val bro = vm.friends.firstOrNull { !it.waiting && it.error == null }
                 val his = bro?.let { f -> f.name to MuscleMap.weeklySets(f.days.filter { it.date >= start }.flatMap { it.workouts }) }
-                WeeklyMuscles(mine, his)
+                WeeklyMuscles(mine, his, vm.levelInfo.level to bro?.profile?.xp?.let { Levels.info(it).level })
             }
         }
         if (tab != 3 && !ready) {

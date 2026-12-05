@@ -161,11 +161,19 @@ class Order(
 )
 
 /** The missions for the day on the Bridge, in the order you set. A routine mission replaces "Train" that day. */
-fun todaysMissions(vm: MainViewModel): List<Order> {
-    val day = vm.date.toString()
-    val iso = vm.date.dayOfWeek.isoDayNumber
-    val eaten = vm.sum(vm.dayEntries)
-    val ws = vm.dayWorkouts
+fun todaysMissions(vm: MainViewModel): List<Order> = missionsOn(vm, vm.date)
+
+/** The missions for [date] and whether each is done. [entries]/[workouts] can be passed in when already grouped. */
+fun missionsOn(
+    vm: MainViewModel,
+    date: kotlinx.datetime.LocalDate,
+    entries: List<FoodEntry> = vm.entries.filter { it.date == date.toString() },
+    workouts: List<Workout> = vm.workouts.filter { it.date == date.toString() }.sortedBy { it.id },
+): List<Order> {
+    val day = date.toString()
+    val iso = date.dayOfWeek.isoDayNumber
+    val eaten = vm.sum(entries)
+    val ws = workouts
     val defs = vm.missions.filter { it.on(iso) }
     val hasRoutine = defs.any { d -> d.kind == "routine" && vm.routines.any { it.id == d.routineId } }
     return defs.mapNotNull { d ->
@@ -175,7 +183,7 @@ fun todaysMissions(vm: MainViewModel): List<Order> {
                 Order(d, "Weigh in", w?.let { weightText(it.kg, vm.profile.metric) } ?: "not yet", w != null, Room.MEDBAY, 0)
             }
             "meals" -> {
-                val meals = listOf(Meal.BREAKFAST, Meal.LUNCH, Meal.DINNER).count { m -> vm.dayEntries.any { it.meal == m } }
+                val meals = listOf(Meal.BREAKFAST, Meal.LUNCH, Meal.DINNER).count { m -> entries.any { it.meal == m } }
                 Order(d, "Log your meals", "$meals of 3", meals >= 3, Room.GALLEY, if (meals >= 3) 0 else 1)
             }
             "train" -> if (hasRoutine) null else Order(d, "Train", ws.firstOrNull()?.name ?: "start a workout", ws.isNotEmpty(), Room.GYM, 0)
@@ -385,6 +393,7 @@ fun BridgeScreen(vm: MainViewModel, onOpen: (Room, Int) -> Unit, onGym: (GymRequ
                 }
             }
         }
+        item { LevelCard(vm) }
         item { FuelCard(vm, onClick = { onOpen(Room.GALLEY, 3) }) }
         item { MissionsCard(vm, onOpen, onGym) }
         item { RoomGrid(vm, onOpen) }

@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,10 +67,28 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
     val started = remember { nowMillis() }
     var now by remember { mutableStateOf(nowMillis()) }
 
+    AskNotificationPermission()
+    DisposableEffect(Unit) { onDispose { RestAlarm.cancel() } }
+
+    fun nextLabel(i: Int): String {
+        if (i !in steps.indices) return ""
+        val (li, si) = steps[i]
+        val s = sets[li][si]
+        return "${plan.lifts[li].exercise} · set ${si + 1} · " + (if (s.kg > 0) weightText(s.kg, metric) else "body weight") + " × ${s.reps}"
+    }
+    fun startRest(end: Long) { restEnd = end; RestAlarm.schedule(end, plan.name, nextLabel(step)) }
+    fun stopRest() { if (restEnd != null) RestAlarm.cancel(); restEnd = null }
+
     LaunchedEffect(Unit) {
         while (true) {
             now = nowMillis()
-            restEnd?.let { if (now >= it) restEnd = null }
+            restEnd?.let { end ->
+                if (now >= end) {
+                    restEnd = null
+                    // ring in the app if it's open now; if we're only catching up after being away, the phone already rang
+                    if (now - end < 3000) RestAlarm.countdownDone() else RestAlarm.cancel()
+                }
+            }
             delay(250)
         }
     }
@@ -86,11 +105,11 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
     }
     fun complete() {
         done = done + step
-        if (step >= steps.lastIndex) { restEnd = null; finished = true; return }
+        if (step >= steps.lastIndex) { stopRest(); finished = true; return }
         val r = restAfter(step)
         step += 1
         restTotal = r.coerceAtLeast(1)
-        restEnd = if (r > 0) nowMillis() + r * 1000L else null
+        if (r > 0) startRest(nowMillis() + r * 1000L) else stopRest()
     }
     fun save() {
         val lifts = plan.lifts.mapIndexed { li, l ->
@@ -134,8 +153,8 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
                         betweenExercises = si == 0,
                         nextText = "${plan.lifts[li].exercise} · set ${si + 1} of ${sets[li].size} · " +
                             (if (next.kg > 0) weightText(next.kg, metric) else "body weight") + " × ${next.reps}",
-                        onAdd = { s -> restEnd = (restEnd ?: nowMillis()) + s * 1000L; if (s > 0) restTotal += s },
-                        onSkip = { restEnd = null },
+                        onAdd = { s -> startRest((restEnd ?: nowMillis()) + s * 1000L); if (s > 0) restTotal += s },
+                        onSkip = { stopRest() },
                     )
                 }
                 else -> {
@@ -190,12 +209,12 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
         if (!finished) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundBtn("◀", enabled = step > 0 || restEnd != null) {
-                    if (restEnd != null) { restEnd = null; step = (step - 1).coerceAtLeast(0) } else step = (step - 1).coerceAtLeast(0)
+                    stopRest(); step = (step - 1).coerceAtLeast(0)
                 }
                 Box(
                     Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(16.dp))
                         .background(if (restEnd == null) Lofi.Lavender else Lofi.PanelHi)
-                        .clickable { if (restEnd == null) complete() else restEnd = null },
+                        .clickable { if (restEnd == null) complete() else stopRest() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -203,7 +222,7 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
                         style = MaterialTheme.typography.titleMedium, color = if (restEnd == null) Lofi.Night else Lofi.Cream,
                     )
                 }
-                RoundBtn("▶", enabled = step < steps.lastIndex) { restEnd = null; step = (step + 1).coerceAtMost(steps.lastIndex) }
+                RoundBtn("▶", enabled = step < steps.lastIndex) { stopRest(); step = (step + 1).coerceAtMost(steps.lastIndex) }
             }
         }
     }

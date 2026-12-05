@@ -17,4 +17,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent { App() }
     }
+
+    override fun onStart() { super.onStart(); AndroidApp.visible = true }
+    override fun onStop() { AndroidApp.visible = false; super.onStop() }
 }

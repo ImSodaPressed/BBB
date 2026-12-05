@@ -17,6 +17,8 @@ import java.util.zip.GZIPInputStream
 /** Set once from MainActivity. */
 object AndroidApp {
     lateinit var context: Context
+    /** True while the app is on screen. */
+    @Volatile var visible = false
 }
 
 actual val IO: CoroutineDispatcher = Dispatchers.IO

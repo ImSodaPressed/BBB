@@ -76,3 +76,24 @@ expect fun rememberDeviceActions(): DeviceActions
 /** Android's back button/gesture: inside a room it goes back to the Bridge. No-op on iPhone. */
 @androidx.compose.runtime.Composable
 expect fun SystemBackHandler(enabled: Boolean, onBack: () -> Unit)
+
+/**
+ * Rest timer outside the app: a countdown in the notification bar (Android) and the Warp Ready alarm
+ * with vibration when the rest is over, even if the phone is locked or the app is in the background.
+ */
+expect object RestAlarm {
+    /** Shows/updates the countdown and sets the alarm for [endMillis]. */
+    fun schedule(endMillis: Long, title: String, next: String)
+    fun cancel()
+    /** Called by the in-app timer when it reaches zero: rings in the app if it's open (the system alarm covers the rest). */
+    fun countdownDone()
+}
+
+/** Sound effects. */
+expect object Sfx {
+    fun levelUp()
+}
+
+/** Asks once for permission to show notifications (needed for the rest alarm). */
+@Composable
+expect fun AskNotificationPermission()

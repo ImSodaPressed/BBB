@@ -692,6 +692,7 @@ class MainViewModel {
         val kept = list + Missions.DEFAULTS.filter { d -> list.none { it.kind == d.kind } }
         missions = kept
         store.saveMissions(kept)
+        refreshXp()
     }
 
     fun ticked(date: String, id: Long): Boolean = ticks.any { it.date == date && id in it.ids }
@@ -699,9 +700,60 @@ class MainViewModel {
     fun toggleTick(date: String, id: Long) {
         val cur = ticks.firstOrNull { it.date == date }?.ids.orEmpty()
         val next = if (id in cur) cur - id else cur + id
-        val cutoff = today().minusDays(60).toString()
+        val cutoff = today().minusDays(3650).toString()
         ticks = (ticks.filter { it.date != date && it.date >= cutoff } + MissionTicks(date, next)).filter { it.ids.isNotEmpty() }
         store.saveTicks(ticks)
+        refreshXp()
+    }
+
+    // ---------------------------------------------------------------- XP, levels and ranks
+    private var xpDays: Map<String, DayXp> = store.loadXpDays().associateBy { it.date }
+    var levelInfo by mutableStateOf(Levels.info(Levels.total(xpDays.values)))
+        private set
+    var xpToday by mutableStateOf(0)
+        private set
+    /** Set when you've just gone up a level: old level to new level. */
+    var levelUp by mutableStateOf<Pair<Int, Int>?>(null)
+
+    /**
+     * Records how the last 3 days went (earlier days stay as they were, so changing missions later
+     * doesn't take XP away). The first time, it fills in every day you've logged so past work counts.
+     */
+    fun refreshXp() {
+        val t = today()
+        val ledger = xpDays.toMutableMap()
+        val byDayEntries = entries.groupBy { it.date }
+        val byDayWorkouts = workouts.groupBy { it.date }
+        fun record(d: kotlinx.datetime.LocalDate) {
+            val k = d.toString()
+            val ms = missionsOn(this, d, byDayEntries[k].orEmpty(), byDayWorkouts[k].orEmpty().sortedBy { it.id })
+            ledger[k] = DayXp(k, ms.count { it.done }, ms.size)
+        }
+        if (ledger.isEmpty()) {
+            val first = (entries.map { it.date } + workouts.map { it.date } + weights.map { it.date }).minOrNull()
+                ?.let { runCatching { kotlinx.datetime.LocalDate.parse(it) }.getOrNull() }
+            if (first != null) {
+                var d = maxOf(first, t.minusDays(730))
+                while (d < t.minusDays(2)) { record(d); d = d.plusDays(1) }
+            }
+        }
+        for (k in 0..2) record(t.minusDays(k))
+        // drop all-empty days to keep it small
+        val kept = ledger.filterValues { it.done > 0 || it.date >= t.minusDays(2).toString() }
+        val changed = kept != xpDays
+        xpDays = kept
+        if (changed) store.saveXpDays(kept.values.sortedBy { it.date })
+        val per = Levels.perDay(kept.values)
+        val info = Levels.info(per.values.sum())
+        if (info.xp != levelInfo.xp) profileDirty = true
+        levelInfo = info
+        xpToday = per[t.toString()] ?: 0
+        val seen = store.loadLevelSeen()
+        if (seen == 0) store.saveLevelSeen(info.level)
+        else if (info.level > seen) {
+            levelUp = seen to info.level
+            store.saveLevelSeen(info.level)
+        }
     }
 
     val dayWorkouts: List<Workout> get() = workouts.filter { it.date == date.toString() }.sortedBy { it.id }
@@ -841,6 +893,7 @@ class MainViewModel {
         updatedAt = nowMillis(),
         messages = sentMessages,
         seenMessages = seenMessages.takeLast(100),
+        xp = levelInfo.xp,
     )
 
     // ------------------------------------------------------------ messages (Android → iPhone)

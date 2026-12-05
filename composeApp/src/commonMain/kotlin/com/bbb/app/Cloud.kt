@@ -70,6 +70,8 @@ data class ProfileShare(
     val messages: List<BroMessage> = emptyList(),
     /** Ids of messages you've seen, so the sender gets a "seen" tick. */
     val seenMessages: List<Long> = emptyList(),
+    /** Total XP, for your level and rank. */
+    val xp: Int? = null,
 )
 
 class CloudException(message: String) : Exception(message)

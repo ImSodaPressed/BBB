@@ -372,8 +372,9 @@ fun AstronautFigure(sets: Map<Muscle, Double>, back: Boolean, modifier: Modifier
 
 /** Front + back of one person, with their name underneath. */
 @Composable
-private fun PersonFigures(name: String, color: Color, sets: Map<Muscle, Double>, modifier: Modifier) {
+private fun PersonFigures(name: String, color: Color, sets: Map<Muscle, Double>, modifier: Modifier, level: Int? = null, showRank: Boolean = false) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (showRank) RankTag(name.trim().ifBlank { "Brother" }, color, level)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AstronautFigure(sets, back = false, modifier = Modifier.weight(1f))
             AstronautFigure(sets, back = true, modifier = Modifier.weight(1f))
@@ -389,7 +390,7 @@ private fun PersonFigures(name: String, color: Color, sets: Map<Muscle, Double>,
  * [him] is null until a brother is connected.
  */
 @Composable
-fun WeeklyMuscles(mine: Map<Muscle, Double>, him: Pair<String, Map<Muscle, Double>>?) {
+fun WeeklyMuscles(mine: Map<Muscle, Double>, him: Pair<String, Map<Muscle, Double>>?, levels: Pair<Int?, Int?>? = null) {
     var showNumbers by remember { mutableStateOf(false) }
     val start = MuscleMap.weekStart(today())
     PixelPanel(Modifier.fillMaxWidth()) {
@@ -399,8 +400,8 @@ fun WeeklyMuscles(mine: Map<Muscle, Double>, him: Pair<String, Map<Muscle, Doubl
                 Text("since Mon ${start.short()}", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                PersonFigures("You", Lofi.Peach, mine, Modifier.weight(1f))
-                if (him != null) PersonFigures(him.first.trim().ifBlank { "Brother" }, Lofi.Lavender, him.second, Modifier.weight(1f))
+                PersonFigures("You", Lofi.Peach, mine, Modifier.weight(1f), levels?.first, levels != null)
+                if (him != null) PersonFigures(him.first.trim().ifBlank { "Brother" }, Lofi.Lavender, him.second, Modifier.weight(1f), levels?.second, levels != null)
             }
             // one smooth bar: dull = rested, bright = worked hard
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

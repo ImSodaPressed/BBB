@@ -45,6 +45,10 @@ class Store {
 
     fun loadTicks() = load("missionTicks", ListSerializer(MissionTicks.serializer()), emptyList())
     fun saveTicks(list: List<MissionTicks>) = save("missionTicks", ListSerializer(MissionTicks.serializer()), list)
+    fun loadXpDays() = load("xpDays", ListSerializer(DayXp.serializer()), emptyList())
+    fun saveXpDays(list: List<DayXp>) = save("xpDays", ListSerializer(DayXp.serializer()), list)
+    fun loadLevelSeen(): Int = KeyValue.get("levelSeen")?.toIntOrNull() ?: 0
+    fun saveLevelSeen(level: Int) = KeyValue.put("levelSeen", level.toString())
 
     fun loadAccount() = load("account", Account.serializer(), Account())
     fun saveAccount(a: Account) = save("account", Account.serializer(), a)

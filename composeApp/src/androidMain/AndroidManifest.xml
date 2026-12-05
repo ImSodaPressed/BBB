@@ -4,6 +4,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- in-app speech recognition that keeps listening through pauses while a meal is said -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- rest timer: countdown in the notification bar, alarm + vibration when rest is over -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
     <queries>
         <intent>
@@ -31,6 +36,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver android:name=".RestAlarmReceiver" android:exported="false" />
 
         <!-- Lets the camera app save meal photos into the app's own storage -->
         <provider
