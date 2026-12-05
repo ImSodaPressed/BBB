@@ -83,6 +83,7 @@ private fun AppContent(vm: MainViewModel, device: DeviceActions) {
     var quickLog by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     fun open(r: Room, tab: Int = 0) { tabs[r] = tab; room = r }
+    SystemBackHandler(enabled = room != Room.BRIDGE) { room = Room.BRIDGE }
 
     // iPhone: look for messages from your brother every 30 seconds while the app is open
     LaunchedEffect(vm.account.signedIn) {

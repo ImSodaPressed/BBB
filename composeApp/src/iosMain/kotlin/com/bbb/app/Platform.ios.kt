@@ -144,3 +144,6 @@ actual fun cleanUpPhotos(inUse: Set<String>) {
         if (modified.timeIntervalSinceNow < -86_400.0) fm.removeItemAtPath(full, error = null)
     }
 }
+
+@androidx.compose.runtime.Composable
+actual fun SystemBackHandler(enabled: Boolean, onBack: () -> Unit) {}

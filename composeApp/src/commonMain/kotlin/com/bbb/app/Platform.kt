@@ -72,3 +72,7 @@ interface DeviceActions {
 
 @Composable
 expect fun rememberDeviceActions(): DeviceActions
+
+/** Android's back button/gesture: inside a room it goes back to the Bridge. No-op on iPhone. */
+@androidx.compose.runtime.Composable
+expect fun SystemBackHandler(enabled: Boolean, onBack: () -> Unit)

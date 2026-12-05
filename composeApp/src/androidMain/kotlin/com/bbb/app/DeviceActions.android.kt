@@ -139,3 +139,8 @@ actual fun rememberDeviceActions(): DeviceActions {
         }
     }
 }
+
+@androidx.compose.runtime.Composable
+actual fun SystemBackHandler(enabled: Boolean, onBack: () -> Unit) {
+    androidx.activity.compose.BackHandler(enabled = enabled, onBack = onBack)
+}
