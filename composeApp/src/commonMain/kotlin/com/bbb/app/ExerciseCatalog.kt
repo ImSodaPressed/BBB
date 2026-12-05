@@ -183,7 +183,7 @@ object ExerciseCatalog {
             "Stand on one leg, the other straight out in front.", "Squat all the way down on one leg, stand back up without touching down."),
         x("Jumping Lunge", "Legs", C, Equip.NONE, "LUNGE", m(QUADS, GLUTES), m(HAMSTRINGS, CALVES),
             "Start in a lunge.", "Jump and switch legs in the air, land softly in a lunge."),
-        x("Box Jump", "Legs", C, Equip.NONE, "JUMP", m(QUADS, GLUTES), m(CALVES, HAMSTRINGS),
+        x("Box Jump", "Legs", C, Equip.NONE, "BOX_JUMP", m(QUADS, GLUTES), m(CALVES, HAMSTRINGS),
             "Stand an arm's length from a sturdy box.", "Swing your arms and jump onto the box, land softly, step down."),
         x("Nordic Curl", "Legs", C, Equip.NONE, "NORDIC", m(HAMSTRINGS), m(GLUTES),
             "Kneel with your heels anchored under something heavy.", "Lower your body forward as slowly as you can, catch yourself, push back up."),

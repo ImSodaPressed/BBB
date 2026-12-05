@@ -250,12 +250,23 @@ def render(d, t, work=None, equip='NONE'):
             for e in (e1, e2): g.line((e[0], e[1] - .09 * sc), (e[0], e[1] + .09 * sc), 5, OUT); g.line((e[0], e[1] - .09 * sc + 1), (e[0], e[1] + .09 * sc - 1), 3, PLATE)
             for h in hands: glove(h)
     elif equip == 'DUMBBELL':
+        gr = W['fore'] / 2 + 1.4
         for h in hands:
-            r = .042 * sc
-            if side: g.disc(h, r + 1, OUT); g.disc(h, r, PLATE); g.disc(h, r * .45, PLATE_HI); glove(h)
+            if side:
+                # head seen end-on, bigger than the glove, with the far head peeking out behind
+                r = max(.075 * sc, gr + 3.5)
+                b = (h[0] + 2.5, h[1] - 2)
+                g.disc(b, r + 1, OUT); g.disc(b, r, METAL)
+                g.disc(h, r + 1, OUT); g.disc(h, r, PLATE); g.disc((h[0] - .6, h[1] - .8), r - 1.6, PLATE_HI); g.disc(h, r - 2.6, PLATE)
             else:
-                for sx in (-1, 1): g.rect(h[0] + sx * 4 - 1.5, h[1] - r, h[0] + sx * 4 + 1.5, h[1] + r, OUT); g.rect(h[0] + sx * 4 - .5, h[1] - r + 1, h[0] + sx * 4 + .5, h[1] + r - 1, PLATE)
-                glove(h)
+                # held across the hand: handle with a head on each side of the glove
+                o = max(.075 * sc, gr + 3.5); hh = .05 * sc
+                g.line((h[0] - o, h[1]), (h[0] + o, h[1]), 3, OUT); g.line((h[0] - o, h[1]), (h[0] + o, h[1]), 1.5, PLATE_HI)
+                for sx in (-1, 1):
+                    g.rect(h[0] + sx * o - 2.5, h[1] - hh - 1, h[0] + sx * o + 2.5, h[1] + hh + 1, OUT)
+                    g.rect(h[0] + sx * o - 1.5, h[1] - hh, h[0] + sx * o + 1.5, h[1] + hh, PLATE)
+                    g.rect(h[0] + sx * o - 1.5, h[1] - hh, h[0] + sx * o - .5, h[1] + hh, PLATE_HI)
+            glove(h)
     return g.g
 
 def sheet(names, path, steps=(0, .25, .5, .75), work=None, equip=None, cell=2):

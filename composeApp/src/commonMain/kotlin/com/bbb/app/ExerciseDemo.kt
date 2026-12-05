@@ -319,16 +319,27 @@ private fun render(m: DemoMotion, t: Double, work: Map<String, Char>, equip: Equ
             }
             hands.forEach { glove(it) }
         }
-        Equip.DUMBBELL -> hands.forEach { h ->
-            val r = .042 * sc
-            if (side) { g.disc(h, r + 1, OUT); g.disc(h, r, PLATE); g.disc(h, r * .45, PLATE_HI) }
-            else {
-                for (sx in listOf(-1, 1)) {
-                    g.rect(h.x + sx * 4 - 1.5, h.y - r, h.x + sx * 4 + 1.5, h.y + r, OUT)
-                    g.rect(h.x + sx * 4 - .5, h.y - r + 1, h.x + sx * 4 + .5, h.y + r - 1, PLATE)
+        Equip.DUMBBELL -> {
+            val gr = wFore / 2 + 1.4
+            for (h in hands) {
+                if (side) {
+                    // head seen end-on, bigger than the glove, with the far head peeking out behind
+                    val r = max(.075 * sc, gr + 3.5)
+                    val bk = V(h.x + 2.5, h.y - 2)
+                    g.disc(bk, r + 1, OUT); g.disc(bk, r, METAL)
+                    g.disc(h, r + 1, OUT); g.disc(h, r, PLATE); g.disc(V(h.x - .6, h.y - .8), r - 1.6, PLATE_HI); g.disc(h, r - 2.6, PLATE)
+                } else {
+                    // held across the hand: handle with a head on each side of the glove
+                    val o = max(.075 * sc, gr + 3.5); val hh = .05 * sc
+                    g.line(V(h.x - o, h.y), V(h.x + o, h.y), 3.0, OUT); g.line(V(h.x - o, h.y), V(h.x + o, h.y), 1.5, PLATE_HI)
+                    for (sx in listOf(-1, 1)) {
+                        g.rect(h.x + sx * o - 2.5, h.y - hh - 1, h.x + sx * o + 2.5, h.y + hh + 1, OUT)
+                        g.rect(h.x + sx * o - 1.5, h.y - hh, h.x + sx * o + 1.5, h.y + hh, PLATE)
+                        g.rect(h.x + sx * o - 1.5, h.y - hh, h.x + sx * o - .5, h.y + hh, PLATE_HI)
+                    }
                 }
+                glove(h)
             }
-            glove(h)
         }
         else -> {}
     }

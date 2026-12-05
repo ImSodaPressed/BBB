@@ -43,6 +43,20 @@ side('JUMP', [K((0, Y0 + .005), 180, flat(0), arm=arm(5, 10), rest=.2),
               K((0, Y0 - .13), 180, leg(0, -5, 140), arm=arm(170, 5), beats=.55),
               K((0, Y0 - .02), 180, toes(.04, 40), arm=arm(120, 10), beats=.45),
               K((-.08, -.29), 150, flat(0), arm=arm(-20, 15), beats=.6)], [FLOOR], loop='cycle')
+# Box jump: arm swing and dip, explode up, tuck the knees, land softly in a half squat on top of the box,
+# stand tall, then step back down one foot at a time.
+BX = .12; BOX_TOP = -.30; ON_BOX = dict(ankle=(.50, BOX_TOP - ANKLE_H), foot=90)
+side('BOX_JUMP', [
+    K((BX, Y0 + .005), 180, flat(BX), arm=arm(5, 10), rest=.3),
+    K((BX - .08, -.30), 150, flat(BX), arm=arm(-45, 15), beats=.8),
+    K((BX + .06, Y0 - .06), 172, leg(0, -5, 140), arm=arm(150, 10), beats=.3),
+    K((BX + .24, -.70), 160, leg(90, -110, 100), arm=arm(100, 20), beats=.35),
+    K((BX + .26, -.56), 150, ON_BOX, arm=arm(60, 20), beats=.3),
+    K((.50, BOX_TOP - ANKLE_H - L['thigh'] - L['shin'] + .005), 180, ON_BOX, arm=arm(5, 10), beats=.7, rest=.3),
+    K((.47, -.70), 176, dict(ankle=(.30, -.43), foot=60), ON_BOX, arm=arm(8, 12), beats=.45),
+    K((.36, -.50), 172, toes(.24, 40), ON_BOX, arm=arm(10, 15), beats=.5),
+    K((.22, -.49), 176, flat(.18), dict(ankle=(.32, -.40), foot=70), arm=arm(8, 12), beats=.5),
+], [FLOOR, rect(.36, BOX_TOP, .68, 0, 'pad')], loop='cycle')
 # Deadlift: bar over mid-foot touching the shins, shoulders just in front of the bar, flat back,
 # trunk ~28° above horizontal at the start; bar travels straight up.
 side('DEADLIFT', [K((-.2, -.30), 118, flat(0), arm=hand(.045, -.135), rest=.25),
