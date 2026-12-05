@@ -25,6 +25,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -321,14 +326,40 @@ fun RecordsCard(vm: MainViewModel) {
 // ---------------------------------------------------------------- workout editor
 
 private data class SetText(val reps: String, val weight: String)
-private data class LiftText(val exercise: String, val sets: List<SetText>)
+private data class LiftText(val exercise: String, val sets: List<SetText>, val rest: Int, val restAfter: Int)
+
+/** Rest time with − / + in 15-second steps; shows the suggested time and lets you go back to it. */
+private fun LiftText.restOrNull() = rest.takeIf { it != Rest.betweenSets(exercise) }
+private fun LiftText.restAfterOrNull() = restAfter.takeIf { it != Rest.betweenExercises(exercise) }
+
+@Composable
+private fun RestStepper(label: String, secs: Int, suggested: Int, accent: Color, onChange: (Int) -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Lofi.Panel).border(1.dp, accent.copy(alpha = 0.5f), shape).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = accent)
+            Text(
+                if (secs == suggested) "Suggested time" else "Suggested ${Rest.label(suggested)} · tap to reset",
+                style = MaterialTheme.typography.labelSmall, color = Lofi.Muted,
+                modifier = if (secs == suggested) Modifier else Modifier.clickable { onChange(suggested) },
+            )
+        }
+        TextButton(onClick = { onChange((secs - 15).coerceAtLeast(0)) }) { Text("−", style = MaterialTheme.typography.headlineSmall, color = Lofi.Cream) }
+        Text(Rest.label(secs), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.width(64.dp))
+        TextButton(onClick = { onChange((secs + 15).coerceAtMost(900)) }) { Text("+", style = MaterialTheme.typography.headlineSmall, color = Lofi.Cream) }
+    }
+}
 
 @Composable
 private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Unit, onSaveRoutine: (Routine) -> Unit, onAssist: (Workout) -> Unit) {
     val metric = vm.profile.metric
     fun w(kg: Double) = if (kg > 0) weightNum(kg, metric) else ""
     var name by remember { mutableStateOf(initial.name) }
-    var lifts by remember { mutableStateOf(initial.lifts.map { l -> LiftText(l.exercise, l.sets.map { SetText(it.reps.toString(), w(it.kg)) }) }) }
+    var lifts by remember { mutableStateOf(initial.lifts.map { l -> LiftText(l.exercise, l.sets.map { SetText(it.reps.toString(), w(it.kg)) },
+        l.rest ?: Rest.betweenSets(l.exercise), l.restAfter ?: Rest.betweenExercises(l.exercise)) }) }
     var cardio by remember { mutableStateOf(initial.cardio) }
     var minutes by remember { mutableStateOf(initial.minutes?.toString() ?: "") }
     var notes by remember { mutableStateOf(initial.notes) }
@@ -345,7 +376,7 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
             LiftLog(l.exercise, l.sets.mapNotNull { s ->
                 val reps = s.reps.trim().toIntOrNull() ?: return@mapNotNull null
                 if (reps <= 0) null else LiftSet(reps, s.weight.num()?.let { toKg(it, metric) } ?: 0.0)
-            })
+            }, l.restOrNull(), l.restAfterOrNull())
         }.filter { it.sets.isNotEmpty() },
         cardio = cardio,
         minutes = minutes.trim().toIntOrNull(),
@@ -372,7 +403,7 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
             PixelButton("▶ Mission assist", outlined = true, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(), onClick = {
                 // planned sets (even ones with no reps typed yet) go to the assistant
                 onAssist(initial.copy(name = name.trim().ifBlank { "Workout" }, lifts = lifts.map { l ->
-                    LiftLog(l.exercise, l.sets.map { st -> LiftSet(st.reps.trim().toIntOrNull() ?: 8, st.weight.num()?.let { toKg(it, metric) } ?: 0.0) })
+                    LiftLog(l.exercise, l.sets.map { st -> LiftSet(st.reps.trim().toIntOrNull() ?: 8, st.weight.num()?.let { toKg(it, metric) } ?: 0.0) }, l.restOrNull(), l.restAfterOrNull())
                 }.filter { it.sets.isNotEmpty() }, cardio = cardio))
             })
         }
@@ -381,6 +412,7 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
                 lifts = lifts.filterIndexed { k, _ -> k != i }
                 open = when { open == i -> -1; open > i -> open - 1; else -> open }
             }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (open != i) {
                 // collapsed: tap to open it for editing
                 PixelPanel(Modifier.fillMaxWidth().clickable { open = i }, border = Lofi.Border) {
@@ -399,9 +431,7 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
                         IconButton(onClick = { remove() }) { Icon(Icons.Filled.Close, "Remove exercise", tint = Lofi.Muted) }
                     }
                 }
-                return@itemsIndexed
-            }
-            PixelPanel(Modifier.fillMaxWidth()) {
+            } else PixelPanel(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("▾ " + l.exercise.uppercase(), style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender,
@@ -437,7 +467,13 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
                     PixelButton("+ Set", outlined = true, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(), onClick = {
                         updateLift(i) { it.copy(sets = it.sets + (it.sets.lastOrNull() ?: SetText("8", ""))) }
                     })
+                    RestStepper("REST BETWEEN SETS", l.rest, Rest.betweenSets(l.exercise), Lofi.Mint) { v -> updateLift(i) { it.copy(rest = v) } }
                 }
+            }
+            if (i < lifts.lastIndex) {
+                // the break before the next exercise: a bit longer, for walking over and setting up
+                RestStepper("↓ REST BEFORE NEXT EXERCISE", l.restAfter, Rest.betweenExercises(l.exercise), Lofi.Peach) { v -> updateLift(i) { it.copy(restAfter = v) } }
+            }
             }
         }
         item {
@@ -481,7 +517,7 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
                         val w = build()
                         val existing = vm.routines.firstOrNull { it.name.equals(w.name, true) }
                         onSaveRoutine(Routine(existing?.id ?: vm.newId(), w.name, w.lifts.map { l ->
-                            RoutineExercise(l.exercise, l.sets.size, l.sets.first().reps, l.sets.first().kg.takeIf { it > 0 })
+                            RoutineExercise(l.exercise, l.sets.size, l.sets.first().reps, l.sets.first().kg.takeIf { it > 0 }, l.rest, l.restAfter)
                         }))
                     })
                 }
@@ -495,7 +531,7 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
             picking = false
             val prev = vm.lastSets(ex)
             val sets = prev?.map { SetText(it.reps.toString(), w(it.kg)) } ?: List(3) { SetText("8", "") }
-            lifts = lifts + LiftText(ex, sets)
+            lifts = lifts + LiftText(ex, sets, Rest.betweenSets(ex), Rest.betweenExercises(ex))
             open = lifts.lastIndex   // the new one opens; the previous one folds up
         }
     }
@@ -715,7 +751,7 @@ fun CardioDialog(metric: Boolean, bodyKg: Double, initial: CardioLog?, onDismiss
     )
 }
 
-private data class RoutineText(val exercise: String, val sets: String, val reps: String, val weight: String, val rest: String, val restAfter: String)
+private data class RoutineText(val exercise: String, val sets: String, val reps: String, val weight: String, val rest: Int, val restAfter: Int)
 
 @Composable
 fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
@@ -723,7 +759,7 @@ fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
     var name by remember { mutableStateOf(initial.name) }
     var rows by remember {
         mutableStateOf(initial.exercises.map {
-            RoutineText(it.exercise, it.sets.toString(), it.reps.toString(), it.kg?.let { k -> weightNum(k, metric) } ?: "", it.restSecs.toString(), it.restAfterSecs.toString())
+            RoutineText(it.exercise, it.sets.toString(), it.reps.toString(), it.kg?.let { k -> weightNum(k, metric) } ?: "", it.restSecs, it.restAfterSecs)
         })
     }
     var picking by remember { mutableStateOf(false) }
@@ -754,18 +790,12 @@ fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
                             OutlinedTextField(r.weight, { v -> update(i) { it.copy(weight = v) } }, label = { Text(unit(metric)) }, singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
                         }
-                        OutlinedTextField(r.rest, { v -> update(i) { it.copy(rest = v.filter(Char::isDigit).take(3)) } },
-                            label = { Text("Rest between sets (seconds)") }, singleLine = true,
-                            supportingText = { Text("Suggested ${Rest.label(Rest.betweenSets(r.exercise))} for this exercise") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        RestStepper("REST BETWEEN SETS", r.rest, Rest.betweenSets(r.exercise), Lofi.Mint) { v -> update(i) { it.copy(rest = v) } }
                         if (i < rows.lastIndex) {
                             // the break before the next exercise: a bit longer, for walking over and setting up
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-                                Text("↓ rest before next exercise", style = MaterialTheme.typography.labelMedium, color = Lofi.Lavender, modifier = Modifier.weight(1f))
-                                OutlinedTextField(r.restAfter, { v -> update(i) { it.copy(restAfter = v.filter(Char::isDigit).take(3)) } },
-                                    singleLine = true, suffix = { Text("s") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(110.dp))
-                            }
+                            Spacer(Modifier.height(4.dp))
+                            RestStepper("↓ REST BEFORE NEXT EXERCISE", r.restAfter, Rest.betweenExercises(r.exercise), Lofi.Peach) { v -> update(i) { it.copy(restAfter = v) } }
+                            Spacer(Modifier.height(4.dp))
                         }
                     }
                 }
@@ -776,8 +806,8 @@ fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
                         PixelButton("Save", color = Lofi.Lavender, modifier = Modifier.weight(1f), enabled = name.isNotBlank() && rows.isNotEmpty(), onClick = {
                             vm.saveRoutine(Routine(initial.id, name.trim(), rows.map {
                                 // keep the suggested times as "default" so better suggestions later still apply
-                                val rest = it.rest.toIntOrNull()?.coerceIn(0, 900)?.takeIf { s -> s != Rest.betweenSets(it.exercise) }
-                                val after = it.restAfter.toIntOrNull()?.coerceIn(0, 900)?.takeIf { s -> s != Rest.betweenExercises(it.exercise) }
+                                val rest = it.rest.takeIf { s -> s != Rest.betweenSets(it.exercise) }
+                                val after = it.restAfter.takeIf { s -> s != Rest.betweenExercises(it.exercise) }
                                 RoutineExercise(it.exercise, it.sets.toIntOrNull()?.coerceIn(1, 20) ?: 3, it.reps.toIntOrNull()?.coerceIn(1, 100) ?: 8,
                                     it.weight.num()?.takeIf { w -> w > 0 }?.let { w -> toKg(w, metric) }, rest, after)
                             }))
@@ -792,7 +822,7 @@ fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
         ExercisePicker(onDismiss = { picking = false }) { ex ->
             picking = false
             rows = rows + RoutineText(ex, "3", "8", vm.lastSets(ex)?.lastOrNull()?.kg?.takeIf { it > 0 }?.let { weightNum(it, metric) } ?: "",
-                Rest.betweenSets(ex).toString(), Rest.betweenExercises(ex).toString())
+                Rest.betweenSets(ex), Rest.betweenExercises(ex))
         }
     }
 }

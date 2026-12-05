@@ -78,9 +78,11 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
     /** Rest after finishing step [i]: set rest, or the longer between-exercise rest after an exercise's last set. */
     fun restAfter(i: Int): Int {
         val (li, si) = steps[i]
-        val ex = plan.lifts[li].exercise
+        val lift = plan.lifts[li]
+        val ex = lift.exercise
         val spec = specFor(ex)
-        return if (si < plan.lifts[li].sets.lastIndex) spec?.restSecs ?: Rest.betweenSets(ex) else spec?.restAfterSecs ?: Rest.betweenExercises(ex)
+        return if (si < lift.sets.lastIndex) lift.rest ?: spec?.restSecs ?: Rest.betweenSets(ex)
+        else lift.restAfter ?: spec?.restAfterSecs ?: Rest.betweenExercises(ex)
     }
     fun complete() {
         done = done + step
@@ -92,7 +94,7 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
     }
     fun save() {
         val lifts = plan.lifts.mapIndexed { li, l ->
-            LiftLog(l.exercise, sets[li].filterIndexed { si, _ -> steps.indexOf(li to si) in done })
+            l.copy(sets = sets[li].filterIndexed { si, _ -> steps.indexOf(li to si) in done })
         }.filter { it.sets.isNotEmpty() }
         if (lifts.isEmpty() && plan.cardio.isEmpty()) { vm.message = "No sets done, so nothing was saved."; onClose(); return }
         val mins = ((nowMillis() - started) / 60_000).toInt().coerceAtLeast(1)

@@ -8,7 +8,9 @@ import kotlin.math.roundToInt
 data class LiftSet(val reps: Int, val kg: Double)
 
 @Serializable
-data class LiftLog(val exercise: String, val sets: List<LiftSet>) {
+data class LiftLog(val exercise: String, val sets: List<LiftSet>,
+    /** Rest between sets / before the next exercise, in seconds; null = the suggested time. */
+    val rest: Int? = null, val restAfter: Int? = null) {
     val volumeKg: Double get() = sets.sumOf { it.reps * it.kg }
 }
 
