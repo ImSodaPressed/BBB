@@ -1,9 +1,17 @@
 package com.bbb.app
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -248,7 +256,10 @@ fun RankLadder(level: Int, onDismiss: () -> Unit) {
     }
 }
 
-/** Full-screen level-up moment. A new rank swaps the badge; a plain level-up just pops the number. */
+/**
+ * Full-screen level-up moment ("scanner upgrade"): a green beam sweeps down the badge, rebuilding it
+ * line by line as the new rank, then a glint runs across it. Tap anywhere to close.
+ */
 @Composable
 fun LevelUpOverlay(from: Int, to: Int, onDone: () -> Unit) {
     val oldRank = Levels.rankOf(from)
@@ -257,33 +268,64 @@ fun LevelUpOverlay(from: Int, to: Int, onDone: () -> Unit) {
     val t = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         Sfx.levelUp()
-        t.animateTo(1f, tween(1400, easing = FastOutSlowInEasing))
-        delay(2200)
+        t.animateTo(1f, tween(2600, easing = LinearEasing))
+        delay(2000)
         onDone()
     }
-    val p = t.value
+    val ms = t.value * 2600f
+    val scan = ((ms - 500f) / 1300f).coerceIn(0f, 1f)        // beam position, top → bottom
+    val shine = ((ms - 1950f) / 600f).coerceIn(0f, 1f)       // glint across the new badge
+    val done = scan >= 1f
+    val pop = ((ms - 1800f) / 250f).coerceIn(0f, 1f)
     Box(
-        Modifier.fillMaxSize().background(Color(0xE60B0E20))
+        Modifier.fillMaxSize().background(Color(0xF00B0E20))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDone() },
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(if (rankUp) "RANK UP!" else "LEVEL UP!", style = MaterialTheme.typography.displayMedium, color = Lofi.Butter,
-                modifier = Modifier.graphicsLayer { val s = 0.6f + 0.4f * minOf(1f, p * 2); scaleX = s; scaleY = s; alpha = minOf(1f, p * 3) })
+                modifier = Modifier.graphicsLayer { val k = 0.6f + 0.4f * pop + 0.12f * kotlin.math.sin(pop * 3.1416f); scaleX = k; scaleY = k; alpha = pop })
             Box(Modifier.size(width = 150.dp, height = 240.dp), contentAlignment = Alignment.Center) {
-                // old badge flips away, new one flips in
-                val flip = (p * 2f).coerceIn(0f, 1f)
-                if (flip < 0.5f) {
-                    RankBadge(oldRank, 240.dp, Modifier.graphicsLayer { rotationY = flip * 180f; cameraDistance = 12f * density })
-                } else {
-                    RankBadge(newRank, 240.dp, Modifier.graphicsLayer { rotationY = (flip - 1f) * 180f; cameraDistance = 12f * density })
+                // old badge: only the part the beam hasn't reached yet
+                RankBadge(oldRank, 240.dp, Modifier.drawWithContent {
+                    clipRect(top = size.height * scan) { this@drawWithContent.drawContent() }
+                })
+                // new badge: the part above the beam, plus the glint (drawn only on the badge itself)
+                RankBadge(newRank, 240.dp, Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+                    clipRect(bottom = size.height * scan) { this@drawWithContent.drawContent() }
+                    if (shine > 0f && shine < 1f) {
+                        val x = -60.dp.toPx() + shine * (size.width + 120.dp.toPx())
+                        drawRect(
+                            Brush.linearGradient(
+                                listOf(Color.Transparent, Color.White.copy(alpha = 0.85f), Color.Transparent),
+                                start = Offset(x - 30.dp.toPx(), 0f), end = Offset(x + 30.dp.toPx(), 40.dp.toPx()),
+                            ),
+                            blendMode = BlendMode.SrcAtop,
+                        )
+                    }
+                })
+                if (scan > 0f && scan < 1f) {
+                    Canvas(Modifier.size(width = 190.dp, height = 240.dp)) {
+                        // scan lines over the badge
+                        val gap = 6.dp.toPx()
+                        val inset = 20.dp.toPx()
+                        var y = 0f
+                        while (y < size.height) {
+                            drawLine(Lofi.Mint.copy(alpha = 0.22f), Offset(inset, y), Offset(size.width - inset, y), 2.dp.toPx())
+                            y += gap
+                        }
+                        // the beam with a soft glow
+                        val by = size.height * scan
+                        drawRect(Lofi.Mint.copy(alpha = 0.18f), Offset(0f, by - 14.dp.toPx()), Size(size.width, 28.dp.toPx()))
+                        drawRect(Lofi.Mint.copy(alpha = 0.35f), Offset(0f, by - 6.dp.toPx()), Size(size.width, 12.dp.toPx()))
+                        drawRect(Lofi.Mint, Offset(0f, by - 2.dp.toPx()), Size(size.width, 4.dp.toPx()))
+                    }
                 }
             }
-            Text("Level $to", style = MaterialTheme.typography.headlineLarge, color = Lofi.Cream)
-            Text(Levels.RANKS[newRank], style = MaterialTheme.typography.headlineSmall, color = Lofi.Lavender, textAlign = TextAlign.Center)
+            Text(if (done) "Level $to" else "Level $from", style = MaterialTheme.typography.headlineLarge, color = if (done) Lofi.Butter else Lofi.Cream)
+            Text(Levels.RANKS[if (done) newRank else oldRank], style = MaterialTheme.typography.headlineSmall, color = Lofi.Lavender, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Text("Tap to continue", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
         }
     }
 }
-
