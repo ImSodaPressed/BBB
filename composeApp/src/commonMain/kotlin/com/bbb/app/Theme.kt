@@ -64,31 +64,32 @@ object Lofi {
 
 
 private fun TextStyle.px(family: FontFamily, size: Int, line: Int = size + 4) =
-    copy(fontFamily = family, fontSize = size.sp, lineHeight = line.sp, letterSpacing = 0.sp)
+    copy(fontFamily = family, fontSize = size.sp, lineHeight = line.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Normal)
 
 private val base = Typography()
 
 @Composable
 private fun lofiTypography(): Typography {
     val PixelDisplay = FontFamily(Font(Res.font.pixelify_sans))
-    @Suppress("UNUSED_VARIABLE") val PixelBody = FontFamily(Font(Res.font.vt323))
+    val PixelBody = FontFamily(Font(Res.font.vt323))
     val Sans = FontFamily.Default
     return Typography(
-    displayLarge = base.displayLarge.px(PixelDisplay, 48, 54),
-    displayMedium = base.displayMedium.px(PixelDisplay, 40, 46),
-    displaySmall = base.displaySmall.px(PixelDisplay, 34, 40),
-    headlineLarge = base.headlineLarge.px(PixelDisplay, 30, 36),
-    headlineMedium = base.headlineMedium.px(PixelDisplay, 26, 32),
-    headlineSmall = base.headlineSmall.px(PixelDisplay, 22, 28),
-    titleLarge = base.titleLarge.px(PixelDisplay, 20, 26),
-    titleMedium = base.titleMedium.px(PixelDisplay, 17, 22),
-    titleSmall = base.titleSmall.px(PixelDisplay, 15, 20),
-    bodyLarge = base.bodyLarge.px(Sans, 16, 22),
-    bodyMedium = base.bodyMedium.px(Sans, 14, 20),
-    bodySmall = base.bodySmall.px(Sans, 13, 18),
-    labelLarge = base.labelLarge.px(Sans, 14, 18).copy(fontWeight = FontWeight.SemiBold),
-    labelMedium = base.labelMedium.px(Sans, 13, 17).copy(fontWeight = FontWeight.Medium),
-    labelSmall = base.labelSmall.px(Sans, 12, 16),
+    // everything in VT323 (one weight only, so nothing is faux-bolded); it runs small, hence the larger sizes
+    displayLarge = base.displayLarge.px(PixelBody, 56, 60),
+    displayMedium = base.displayMedium.px(PixelBody, 48, 52),
+    displaySmall = base.displaySmall.px(PixelBody, 40, 44),
+    headlineLarge = base.headlineLarge.px(PixelBody, 38, 42),
+    headlineMedium = base.headlineMedium.px(PixelBody, 34, 38),
+    headlineSmall = base.headlineSmall.px(PixelBody, 30, 34),
+    titleLarge = base.titleLarge.px(PixelBody, 27, 30),
+    titleMedium = base.titleMedium.px(PixelBody, 23, 26),
+    titleSmall = base.titleSmall.px(PixelBody, 21, 24),
+    bodyLarge = base.bodyLarge.px(PixelBody, 22, 24),
+    bodyMedium = base.bodyMedium.px(PixelBody, 20, 22),
+    bodySmall = base.bodySmall.px(PixelBody, 18, 20),
+    labelLarge = base.labelLarge.px(PixelBody, 20, 22),
+    labelMedium = base.labelMedium.px(PixelBody, 18, 20),
+    labelSmall = base.labelSmall.px(PixelBody, 16, 18),
     )
 }
 
