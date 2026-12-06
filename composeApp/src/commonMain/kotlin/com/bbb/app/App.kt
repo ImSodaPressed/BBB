@@ -118,18 +118,25 @@ private fun AppContent(vm: MainViewModel, device: DeviceActions) {
         },
         bottomBar = { ShipBottomBar(atBridge = room == Room.BRIDGE, onBridge = { room = Room.BRIDGE }, onQuickLog = { quickLog = true }) },
     ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
+        // the header banners run up behind the status bar, so only the bottom bar's space is taken here
+        val topInset = pad.calculateTopPadding()
+        Box(Modifier.padding(bottom = pad.calculateBottomPadding()).fillMaxSize()) {
             val tab = tabs[room] ?: 0
             Column(Modifier.fillMaxSize()) {
                 if (room != Room.BRIDGE) {
                     val kicker = if (room == Room.COMMS) "You and ${vm.broName?.substringBefore(' ') ?: "your bro"}" else room.kicker
-                    RoomHeader(room, kicker, onBack = { room = Room.BRIDGE })
-                    RoomTabs(room, tab) { tabs[room] = it }
-                    if (room.dated(tab)) Box(Modifier.padding(horizontal = 12.dp)) { DateRow(vm) }
+                    Box(Modifier.fillMaxWidth()) {
+                        BannerBackdrop(room, Modifier.matchParentSize())
+                        Column(Modifier.padding(top = topInset, bottom = 4.dp)) {
+                            RoomHeader(room, kicker, onBack = { room = Room.BRIDGE })
+                            RoomTabs(room, tab) { tabs[room] = it }
+                            if (room.dated(tab)) Box(Modifier.padding(horizontal = 12.dp)) { DateRow(vm) }
+                        }
+                    }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (room) {
-                        Room.BRIDGE -> BridgeScreen(vm, onOpen = { r, t -> open(r, t) }, onGym = { req -> gymRequest = req; open(Room.GYM, 0) })
+                        Room.BRIDGE -> BridgeScreen(vm, topInset, onOpen = { r, t -> open(r, t) }, onGym = { req -> gymRequest = req; open(Room.GYM, 0) })
                         Room.GALLEY -> when (tab) {
                             0 -> GalleyMeals(vm, onAdd = { tabs[Room.GALLEY] = 1 })
                             1 -> AddScreen(vm, onIdeas = { tabs[Room.GALLEY] = 2 })

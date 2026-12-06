@@ -96,8 +96,8 @@ fun RoomHeader(room: Room, kicker: String, onBack: () -> Unit) {
             Sprite(Sprites.BACK, Modifier.size(18.dp), tint = Lofi.Muted)
         }
         Column(Modifier.weight(1f)) {
-            Text(kicker.uppercase(), style = MaterialTheme.typography.labelSmall, color = room.color)
-            Text(room.title, style = MaterialTheme.typography.headlineSmall)
+            Text(kicker.uppercase(), style = MaterialTheme.typography.labelSmall.onArt(), color = room.color)
+            Text(room.title, style = MaterialTheme.typography.headlineSmall.onArt())
         }
         Sprite(room.icon, Modifier.size(22.dp), tint = room.color)
     }
@@ -362,27 +362,37 @@ private fun AddMissionDialog(vm: MainViewModel, onDismiss: () -> Unit, onAdd: (M
 }
 
 @Composable
-fun BridgeScreen(vm: MainViewModel, onOpen: (Room, Int) -> Unit, onGym: (GymRequest) -> Unit) {
+fun BridgeScreen(vm: MainViewModel, topInset: androidx.compose.ui.unit.Dp, onOpen: (Room, Int) -> Unit, onGym: (GymRequest) -> Unit) {
     val streak = remember(vm.entries) { Progress.streak(vm.myDays(90), today()) }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scrolled by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 8 } }
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = list,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-                Column(Modifier.align(Alignment.Center).padding(horizontal = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("BrokeBack Brothers", style = MaterialTheme.typography.headlineLarge, color = Lofi.Peach, textAlign = TextAlign.Center)
-                    Text(if (streak > 0) "Bridge · day $streak streak" else "Bridge", style = MaterialTheme.typography.labelMedium, color = Lofi.Butter)
+            // banner: the view out the front window, running up behind the status bar
+            Box(Modifier.fillMaxWidth().bleed(16.dp)) {
+                BannerBackdrop(Room.BRIDGE, Modifier.matchParentSize())
+                Column(Modifier.fillMaxWidth().padding(top = topInset, start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                        Column(Modifier.align(Alignment.Center).padding(horizontal = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("BrokeBack Brothers", style = MaterialTheme.typography.headlineLarge.onArt(), color = Lofi.Peach, textAlign = TextAlign.Center)
+                            Text(if (streak > 0) "Bridge · day $streak streak" else "Bridge", style = MaterialTheme.typography.labelMedium.onArt(), color = Lofi.Butter)
+                        }
+                        Box(
+                            Modifier.align(Alignment.CenterEnd).size(40.dp).clip(CircleShape).background(Lofi.Panel).border(1.dp, Lofi.Line, CircleShape)
+                                .clickable { onOpen(Room.QUARTERS, 0) },
+                            contentAlignment = Alignment.Center,
+                        ) { Sprite(Sprites.GEAR, Modifier.size(16.dp), tint = Lofi.Cream) }
+                    }
+                    DateRow(vm)
                 }
-                Box(
-                    Modifier.align(Alignment.CenterEnd).size(40.dp).clip(CircleShape).background(Lofi.Panel).border(1.dp, Lofi.Line, CircleShape)
-                        .clickable { onOpen(Room.QUARTERS, 0) },
-                    contentAlignment = Alignment.Center,
-                ) { Sprite(Sprites.GEAR, Modifier.size(16.dp), tint = Lofi.Cream) }
             }
         }
-        item { DateRow(vm) }
         if (!vm.profile.configured) {
             item {
                 ShipCard(border = Lofi.Peach, onClick = { onOpen(Room.QUARTERS, 0) }) {
@@ -397,6 +407,9 @@ fun BridgeScreen(vm: MainViewModel, onOpen: (Room, Int) -> Unit, onGym: (GymRequ
         item { FuelCard(vm, onClick = { onOpen(Room.GALLEY, 3) }) }
         item { MissionsCard(vm, onOpen, onGym) }
         item { RoomGrid(vm, onOpen) }
+    }
+    // once scrolled, keep the status bar readable over the cards
+    if (scrolled) Box(Modifier.fillMaxWidth().height(topInset).background(Lofi.Night))
     }
 }
 
