@@ -35,6 +35,39 @@ object Micros {
     )
     val BY_KEY = ALL.associateBy { it.key }
 
+    /**
+     * Your own daily target for a nutrient, from the US Dietary Reference Intakes (National Academies; NIH Office
+     * of Dietary Supplements fact sheets) for your sex and age, instead of the one-size label Daily Value:
+     * RDA where there is one, otherwise the Adequate Intake (potassium: 2019 update). Limits: sodium 2,300 mg
+     * (Chronic Disease Risk Reduction intake); saturated fat and added sugars under 10% of your calories
+     * (Dietary Guidelines for Americans); fiber 14 g per 1,000 kcal of your target. Falls back to the label
+     * Daily Value when there's no profile.
+     */
+    fun target(key: String, p: Profile?, kcal: Int?): Double? {
+        val def = BY_KEY[key] ?: return null
+        if (p == null || !p.configured) return def.dv
+        val m = p.sex == Sex.MALE
+        val a = p.age
+        val teen = a < 19
+        return when (key) {
+            "fiber" -> kcal?.let { 14.0 * it / 1000.0 } ?: if (m) (if (a > 50) 30.0 else 38.0) else (if (a > 50) 21.0 else 25.0)
+            "satfat" -> kcal?.let { it * 0.10 / 9.0 } ?: def.dv
+            "addsugar" -> kcal?.let { it * 0.10 / 4.0 } ?: def.dv
+            "sodium" -> 2300.0
+            "chol" -> def.dv
+            "vitd" -> if (a > 70) 20.0 else 15.0
+            "calcium" -> when { teen -> 1300.0; a > 70 -> 1200.0; !m && a > 50 -> 1200.0; else -> 1000.0 }
+            "iron" -> when { teen -> if (m) 11.0 else 15.0; m || a > 50 -> 8.0; else -> 18.0 }
+            "potassium" -> if (teen) (if (m) 3000.0 else 2300.0) else if (m) 3400.0 else 2600.0
+            "vita" -> if (m) 900.0 else 700.0
+            "vitc" -> if (teen) (if (m) 75.0 else 65.0) else if (m) 90.0 else 75.0
+            "mag" -> when { teen -> if (m) 410.0 else 360.0; a <= 30 -> if (m) 400.0 else 310.0; else -> if (m) 420.0 else 320.0 }
+            "zinc" -> if (m) 11.0 else if (teen) 9.0 else 8.0
+            "b12" -> 2.4
+            else -> def.dv
+        }
+    }
+
     /** Daily Values for the main macros (FDA). */
     const val DV_FAT = 78.0
     const val DV_CARBS = 275.0

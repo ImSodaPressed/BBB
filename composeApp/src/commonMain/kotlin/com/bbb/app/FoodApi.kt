@@ -62,15 +62,20 @@ object FoodApi {
         if (code.length == 8) upcEtoA(code)?.let { variants += it; variants += "0$it" }
 
         var foundWithoutNutrition: String? = null
+        var suspect: FoodCandidate? = null
         for (v in variants) {
             val (cand, name) = openFoodFacts(v)
-            if (cand != null) return@withContext cand
+            // Open Food Facts is typed in by volunteers: if its numbers don't add up (calories vs macros),
+            // check the manufacturer's label data in USDA's branded foods before trusting it
+            if (cand != null && cand.per100.sanityWarning() == null) return@withContext cand
+            if (cand != null && suspect == null) suspect = cand
             if (name != null) foundWithoutNutrition = name
         }
         val usda = try { usdaBranded(variants.toList(), usdaKey) } catch (e: FoodApiException) {
-            if (foundWithoutNutrition == null) throw e else null
+            if (foundWithoutNutrition == null && suspect == null) throw e else null
         }
-        if (usda != null) return@withContext usda
+        if (usda != null && (suspect == null || usda.per100.sanityWarning() == null)) return@withContext usda
+        if (suspect != null) return@withContext suspect
         if (foundWithoutNutrition != null) {
             throw FoodApiException(
                 "Found “$foundWithoutNutrition”, but the database has no nutrition facts for it. " +

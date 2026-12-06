@@ -713,7 +713,9 @@ fun CardioDialog(metric: Boolean, bodyKg: Double, initial: CardioLog?, onDismiss
     var distance by remember { mutableStateOf(initial?.km?.let { if (metric) fmt(it) else fmt(it / 1.609344) } ?: "") }
     var kcal by remember { mutableStateOf(initial?.kcal?.roundToInt()?.toString() ?: "") }
     val mins = minutes.num()
-    val estimate = mins?.let { Exercises.estimateKcal(activity, it, bodyKg) }
+    val km = distance.num()?.takeIf { it > 0 }?.let { toKm(it, metric) }
+    val estimate = mins?.let { Exercises.estimateKcal(activity, it, bodyKg, km) }
+    val basis = mins?.let { Burn.cardioMet(activity, it, km).second }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("LOG CARDIO", style = MaterialTheme.typography.titleMedium, color = Lofi.Mint) },
@@ -736,7 +738,8 @@ fun CardioDialog(metric: Boolean, bodyKg: Double, initial: CardioLog?, onDismiss
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
                     placeholder = { estimate?.let { Text("≈ ${it.roundToInt()} estimated") } })
                 if (estimate != null && kcal.isBlank()) {
-                    Text("Estimate uses your weight (${weightText(bodyKg, metric)}) and how hard ${activity.lowercase()} usually is. A watch reading is more accurate.",
+                    Text("Calories above resting, from your weight (${weightText(bodyKg, metric)}) and $basis " +
+                        "(2024 Compendium of Physical Activities). Add a distance for a pace-based estimate; a heart-rate watch is more accurate.",
                         style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
                 }
             }

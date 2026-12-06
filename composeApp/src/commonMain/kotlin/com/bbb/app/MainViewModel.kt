@@ -55,6 +55,12 @@ class MainViewModel {
     val review = mutableStateListOf<ReviewItem>()
 
     val targets: Targets get() = Calc.targets(profile)
+
+    /** Maintenance worked out from your last 4 weeks of food logs and weigh-ins, or null if there isn't enough yet. */
+    fun measuredMaintenance(): Calc.Measured? {
+        val byDay = entries.groupBy { it.date }.mapValues { (_, es) -> es.sumOf { it.totals.kcal } }
+        return Calc.measured(byDay, weights, today(), targets.calories)
+    }
     val dayEntries: List<FoodEntry> get() = entries.filter { it.date == date.toString() }
 
     /** Day totals for label nutrients, and how many of the day's foods had data for each. */
@@ -675,7 +681,10 @@ class MainViewModel {
     }
     // ------------------------------------------------------------ training
 
-    var workouts by mutableStateOf(store.loadWorkouts())
+    var workouts by mutableStateOf(store.loadWorkouts().map { w ->
+        // older workouts had no weight-training estimate
+        if (w.liftKcal == null && w.lifts.isNotEmpty()) w.copy(liftKcal = Burn.liftKcal(w, profile.weightKg)) else w
+    })
         private set
     var routines by mutableStateOf(store.loadRoutines())
         private set
@@ -765,7 +774,8 @@ class MainViewModel {
 
     fun newId(): Long = maxOf((workouts.maxOfOrNull { it.id } ?: 0L) + 1, (routines.maxOfOrNull { it.id } ?: 0L) + 1, nowMillis())
 
-    fun saveWorkout(w: Workout) {
+    fun saveWorkout(w0: Workout) {
+        val w = w0.copy(liftKcal = Burn.liftKcal(w0, weightKgOn(w0.date)))
         val old = workouts.firstOrNull { it.id == w.id }
         workouts = workouts.filter { it.id != w.id } + w
         store.saveWorkouts(workouts)

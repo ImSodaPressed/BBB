@@ -42,4 +42,35 @@ object Calc {
         }
         return Targets(bmr, tdee, cal, protein.roundToInt(), carbs.roundToInt(), fat.roundToInt(), warning)
     }
+
+    /** What your logs say your maintenance is (see [measured]). */
+    data class Measured(val maintenance: Int, val days: Int, val loggedDays: Int, val weighIns: Int, val kgPerWeek: Double, val avgIntake: Int)
+
+    /**
+     * Maintenance from your own data — usually more accurate than any equation once there are a few weeks of it:
+     *   maintenance = average daily intake − (weight change per day × 7,700 kcal per kg)
+     * Weight change is the least-squares slope of the weigh-ins (smooths out daily water swings); 7,700 kcal/kg
+     * (~3,500 kcal/lb) is the usual energy content of weight lost or gained in adults (Hall, Int J Obes 2008).
+     * Uses the last 28 days and needs ≥14 days between the first and last weigh-in, ≥4 weigh-ins and ≥10 fully
+     * logged days (a day under half your target is treated as not fully logged and skipped).
+     */
+    fun measured(intakeByDay: Map<String, Double>, weights: List<WeighIn>, today: kotlinx.datetime.LocalDate, target: Int): Measured? {
+        val start = kotlinx.datetime.LocalDate.fromEpochDays(today.toEpochDays() - 27)
+        val inWindow = weights.filter { it.date >= start.toString() && it.date <= today.toString() }
+            .mapNotNull { w -> runCatching { kotlinx.datetime.LocalDate.parse(w.date).toEpochDays() to w.kg }.getOrNull() }
+        if (inWindow.size < 4) return null
+        val span = inWindow.maxOf { it.first } - inWindow.minOf { it.first }
+        if (span < 14) return null
+        val mx = inWindow.map { it.first.toDouble() }.average()
+        val my = inWindow.map { it.second }.average()
+        val sxx = inWindow.sumOf { (it.first - mx) * (it.first - mx) }
+        if (sxx <= 0) return null
+        val slope = inWindow.sumOf { (it.first - mx) * (it.second - my) } / sxx   // kg per day
+        val logged = intakeByDay.filter { (d, k) -> d >= start.toString() && d < today.toString() && k >= target * 0.5 }
+        if (logged.size < 10) return null
+        val avg = logged.values.average()
+        val m = avg - slope * 7700.0
+        if (m < 1000 || m > 6000) return null
+        return Measured(m.roundToInt(), 28, logged.size, inWindow.size, slope * 7, avg.roundToInt())
+    }
 }

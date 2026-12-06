@@ -417,8 +417,19 @@ object SearchRank {
                 else -> 0.3
             }
         }
+        // "chicken breast", "1 cup rice": people almost always mean it cooked. A raw/uncooked entry has very
+        // different calories per gram (cooked rice ~130 kcal/100 g vs ~365 raw), so only pick it when asked.
+        if (nameWords.any { it == "raw" || it == "uncooked" } && asked.none { it == "raw" || it == "uncooked" || it == "dry" } &&
+            asked.any { root(it) in USUALLY_COOKED }) pen += 3.0
         return pen
     }
+
+    /** Foods normally eaten cooked (fruit, vegetables, nuts and fish like sushi are often eaten raw, so they're not here). */
+    private val USUALLY_COOKED = setOf("chicken", "beef", "pork", "turkey", "steak", "lamb", "bacon", "sausage", "ham", "meatball",
+        "hamburger", "burger", "drumstick", "thigh", "wing", "breast", "tenderloin", "chop", "rib", "brisket", "veal", "venison",
+        "salmon", "tilapia", "cod", "shrimp", "halibut", "catfish", "trout", "crab", "lobster", "scallop",
+        "rice", "quinoa", "pasta", "noodle", "spaghetti", "macaroni", "penne", "lentil", "bean", "chickpea", "potato", "couscous",
+        "barley", "farro", "oatmeal", "grits")
 
     /** Best-fitting foods first; ties keep their order (popularity, or the database's own ranking). */
     fun byFit(query: String, list: List<FoodCandidate>, spell: SpellFix?): List<FoodCandidate> =

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -170,6 +171,8 @@ fun SettingsScreen(vm: MainViewModel, onSaved: () -> Unit) {
                 Activity.entries.forEach { act ->
                     ChoiceRow(activity == act, act.label + "  ×${act.factor}", act.desc) { activity = act }
                 }
+                Text("Count your workouts here: the multiplier covers your whole day, exercise included.",
+                    style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
             }
         }
 
@@ -203,7 +206,7 @@ fun SettingsScreen(vm: MainViewModel, onSaved: () -> Unit) {
             }
         }
 
-        item {
+        item { Column {
             if (draft != null) {
                 val t = Calc.targets(draft)
                 PixelPanel(Modifier.fillMaxWidth(), fill = Lofi.PanelHi, border = Lofi.Peach) {
@@ -220,16 +223,45 @@ fun SettingsScreen(vm: MainViewModel, onSaved: () -> Unit) {
                         }
                         t.warning?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                         Text(
-                            "Mifflin-St Jeor equation. Estimates are typically within ~10% for most adults — " +
-                                "if your weight trend over 2–3 weeks disagrees, adjust the target.",
+                            "Mifflin-St Jeor equation, the one most often within 10% of measured resting burn in healthy adults " +
+                                "(Frankenfield et al. 2005). Your activity level already includes your usual workouts, so logged " +
+                                "workouts don't raise your target. Once you have a few weeks of logs and weigh-ins, the measured " +
+                                "maintenance below is more accurate.",
                             style = MaterialTheme.typography.bodySmall,
                         )
+                    }
+                }
+                val measured = remember(vm.entries, vm.weights) { vm.measuredMaintenance() }
+                Spacer(Modifier.height(10.dp))
+                PixelPanel(Modifier.fillMaxWidth(), border = Lofi.Mint) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("MEASURED FROM YOUR LOGS", style = MaterialTheme.typography.titleSmall, color = Lofi.Muted)
+                        if (measured == null) {
+                            Text(
+                                "Needs about 2 weeks of data: at least 4 weigh-ins spread over 14+ days and 10 fully logged days " +
+                                    "in the last 4 weeks. Then this works out your real maintenance from what you ate and how your weight moved.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        } else {
+                            Text("${measured.maintenance} kcal/day", style = MaterialTheme.typography.headlineSmall, color = Lofi.Mint)
+                            val wk = if (metric) "${fmtDec(measured.kgPerWeek, 2)} kg" else "${fmtDec(measured.kgPerWeek * LB_PER_KG, 1)} lb"
+                            Text(
+                                "You averaged ${measured.avgIntake} kcal on ${measured.loggedDays} logged days while your weight changed " +
+                                    "$wk a week (${measured.weighIns} weigh-ins). Each kg of weight change ≈ 7,700 kcal.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            PixelButton("Use it: ${measured.maintenance + goal.delta} kcal a day for my goal", outlined = true, color = Lofi.Mint,
+                                modifier = Modifier.fillMaxWidth(), onClick = {
+                                    useCustom = true
+                                    custom = (measured.maintenance + goal.delta).toString()
+                                })
+                        }
                     }
                 }
             } else {
                 Text("Fill in: ${problems.joinToString(", ")}", color = MaterialTheme.colorScheme.error)
             }
-        }
+        } }
         item {
             PixelButton(
                 text = "Save profile",

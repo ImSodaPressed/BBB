@@ -23,7 +23,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlin.math.roundToInt
 
-/** The day's label nutrients with % Daily Value: macros, then every vitamin and mineral. */
+/** The day's label nutrients with % of your target (or % Daily Value): macros, then every vitamin and mineral. */
 @Composable
 fun NutrientsContent(vm: MainViewModel, modifier: Modifier = Modifier) {
     val entries = vm.dayEntries
@@ -32,6 +32,8 @@ fun NutrientsContent(vm: MainViewModel, modifier: Modifier = Modifier) {
     val foods = entries.size
     val fromOff = entries.any { it.source.startsWith("Open Food Facts") }
     val manual = entries.count { it.manual }
+    val prof = vm.profile.takeIf { it.configured }
+    val t = vm.targets
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -49,9 +51,9 @@ fun NutrientsContent(vm: MainViewModel, modifier: Modifier = Modifier) {
         }
         item {
             StatGroup("MACROS") {
-                StatRow("Total fat", macros.fat, "g", Micros.DV_FAT, foods, foods, Lofi.Mint)
-                StatRow("Total carbs", macros.carbs, "g", Micros.DV_CARBS, foods, foods, Lofi.Butter)
-                StatRow("Protein", macros.protein, "g", Micros.DV_PROTEIN, foods, foods, Lofi.Pink)
+                StatRow("Total fat", macros.fat, "g", if (prof != null) t.fat.toDouble() else Micros.DV_FAT, foods, foods, Lofi.Mint)
+                StatRow("Total carbs", macros.carbs, "g", if (prof != null) t.carbs.toDouble() else Micros.DV_CARBS, foods, foods, Lofi.Butter)
+                StatRow("Protein", macros.protein, "g", if (prof != null) t.protein.toDouble() else Micros.DV_PROTEIN, foods, foods, Lofi.Pink)
             }
         }
         Micros.ALL.groupBy { it.group }.forEach { (group, defs) ->
@@ -59,7 +61,7 @@ fun NutrientsContent(vm: MainViewModel, modifier: Modifier = Modifier) {
                 StatGroup(group) {
                     defs.forEach { d ->
                         StatRow(
-                            d.label, totals[d.key], d.unit, d.dv, counts[d.key] ?: 0, foods,
+                            d.label, totals[d.key], d.unit, Micros.target(d.key, prof, if (prof != null) t.calories else null), counts[d.key] ?: 0, foods,
                             if (group.startsWith("VITAMINS")) Lofi.Lavender else Lofi.Peach,
                             limit = d.key in setOf("satfat", "chol", "sodium", "addsugar"),
                         )
@@ -70,7 +72,11 @@ fun NutrientsContent(vm: MainViewModel, modifier: Modifier = Modifier) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    "% Daily Value uses the FDA Nutrition Facts label values for a 2,000-calorie diet. " +
+                    (if (prof != null)
+                        "% is of YOUR daily target: protein, carbs and fat from your plan; vitamins and minerals from the US " +
+                            "Dietary Reference Intakes for a ${if (prof.sex == Sex.MALE) "man" else "woman"} aged ${prof.age}; fiber 14 g per " +
+                            "1,000 kcal; saturated fat and added sugars under 10% of your calories. "
+                    else "% Daily Value uses the FDA Nutrition Facts label values for a 2,000-calorie diet (set up your profile for personal targets). ") +
                         "Bars for sodium, saturated fat, cholesterol and added sugars are limits — staying under 100% is the goal.",
                     style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
                 )

@@ -32,8 +32,11 @@ data class Workout(
     val cardio: List<CardioLog> = emptyList(),
     val minutes: Int? = null,
     val notes: String = "",
+    /** Estimated calories for the weight-training part (see [Burn.liftKcal]); set when saved. */
+    val liftKcal: Double? = null,
 ) {
-    val kcal: Double get() = cardio.sumOf { it.kcal ?: 0.0 }
+    /** Calories burned on top of resting: cardio (typed or estimated) + weight training estimate. */
+    val kcal: Double get() = cardio.sumOf { it.kcal ?: 0.0 } + (liftKcal ?: 0.0)
     val setCount: Int get() = lifts.sumOf { it.sets.size }
     val volumeKg: Double get() = lifts.sumOf { it.volumeKg }
 }
@@ -66,18 +69,21 @@ object Exercises {
         get() = ExerciseCatalog.GROUPS.map { g -> g to ExerciseCatalog.ALL.filter { it.group == g }.map { it.name } }
     val ALL: List<String> get() = ExerciseCatalog.ALL.map { it.name }
 
-    /** Cardio activities with their MET value (energy use vs resting), from the Compendium of Physical Activities. */
+    /**
+     * Cardio activities with their MET value (energy use as a multiple of resting) when no pace is given,
+     * from the 2024 Adult Compendium of Physical Activities (Herrmann et al., J Sport Health Sci 2024):
+     * run 12050 (6 mph), walk 17160, bike 01014 general, swim 18310 leisurely, row 02070, elliptical 02048,
+     * stair climber 02065, HIIT 02210, jump rope 02068, hike 17080, basketball 15055, soccer 15610.
+     */
     val CARDIO: List<Pair<String, Double>> = listOf(
-        "Run" to 9.8, "Walk" to 3.5, "Bike" to 7.5, "Swim" to 7.0, "Row" to 7.0, "Elliptical" to 5.0,
-        "Stair climber" to 9.0, "HIIT" to 8.0, "Jump rope" to 11.0, "Hike" to 6.0, "Basketball" to 6.5,
+        "Run" to 9.3, "Walk" to 3.5, "Bike" to 7.0, "Swim" to 6.0, "Row" to 7.3, "Elliptical" to 5.0,
+        "Stair climber" to 9.3, "HIIT" to 7.0, "Jump rope" to 11.0, "Hike" to 6.0, "Basketball" to 7.5,
         "Soccer" to 7.0, "Other" to 5.0,
     )
 
-    /** Calories burned: MET × body weight (kg) × hours. */
-    fun estimateKcal(activity: String, minutes: Double, bodyKg: Double): Double {
-        val met = CARDIO.firstOrNull { it.first.equals(activity, true) }?.second ?: 5.0
-        return met * bodyKg * minutes / 60.0
-    }
+    /** Calories burned on top of resting, using the pace when a distance is given. See [Burn]. */
+    fun estimateKcal(activity: String, minutes: Double, bodyKg: Double, km: Double? = null): Double =
+        Burn.netKcal(Burn.cardioMet(activity, minutes, km).first, bodyKg, minutes)
 
     /** Epley estimated one-rep max. */
     fun e1rm(kg: Double, reps: Int): Double = if (reps <= 1) kg else kg * (1 + reps / 30.0)
@@ -168,4 +174,80 @@ object Rest {
     fun betweenExercises(exercise: String): Int = (betweenSets(exercise) + 60).coerceIn(120, 240)
 
     fun label(secs: Int): String = if (secs < 60) "${secs}s" else if (secs % 60 == 0) "${secs / 60} min" else "${secs / 60}:${(secs % 60).toString().padStart(2, '0')}"
+}
+
+/**
+ * Calorie burn estimates.
+ *
+ * Energy = MET × 3.5 mL O2/kg/min × body weight, at ~5 kcal per litre of O2 (ACSM: kcal/min = MET × 3.5 × kg / 200).
+ * We count only the calories ABOVE resting (MET − 1): your BMR already covers resting for those minutes,
+ * and your activity level already includes typical exercise, so this is the extra the session cost.
+ * MET values are from the 2024 Adult Compendium of Physical Activities; for runs, walks and rides with a
+ * distance, the Compendium's speed-specific values are used (interpolated between listed speeds).
+ */
+object Burn {
+    fun netKcal(met: Double, kg: Double, minutes: Double): Double =
+        (met - 1.0).coerceAtLeast(0.0) * 3.5 * kg / 200.0 * minutes
+
+    // (mph, MET) from the 2024 Compendium speed tables
+    private val RUN = listOf(4.1 to 6.5, 4.55 to 7.8, 5.1 to 8.5, 5.65 to 9.0, 6.15 to 9.3, 6.7 to 10.5, 7.0 to 11.0,
+        7.5 to 11.8, 8.0 to 12.0, 8.6 to 12.5, 9.0 to 13.0, 10.0 to 14.8, 11.0 to 16.8, 12.0 to 18.5, 13.0 to 19.8, 14.0 to 23.0)
+    private val WALK = listOf(1.5 to 2.3, 2.2 to 2.8, 2.5 to 3.0, 3.1 to 3.8, 3.7 to 4.8, 4.2 to 5.5, 4.7 to 7.0, 5.25 to 8.5)
+    // bicycling, leisure/road (01018, 01019, 01020, 01030, 01040; 16–19 and 20+ mph from the 2011 Compendium)
+    private val BIKE = listOf(5.5 to 3.5, 9.4 to 5.8, 11.0 to 6.8, 13.0 to 8.0, 15.0 to 10.0, 17.5 to 12.0, 21.0 to 15.8)
+
+    private fun interp(table: List<Pair<Double, Double>>, x: Double): Double {
+        if (x <= table.first().first) return table.first().second
+        if (x >= table.last().first) return table.last().second
+        val i = table.indexOfFirst { it.first >= x }
+        val (x0, y0) = table[i - 1]
+        val (x1, y1) = table[i]
+        return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    }
+
+    /** MET for a cardio entry and a short note on what it's based on. */
+    fun cardioMet(activity: String, minutes: Double, km: Double?): Pair<Double, String> {
+        val base = Exercises.CARDIO.firstOrNull { it.first.equals(activity, true) }?.second ?: 5.0
+        val mph = if (km != null && km > 0 && minutes > 0) km / 1.609344 / (minutes / 60.0) else null
+        val a = activity.lowercase()
+        return when {
+            mph != null && a == "run" && mph >= 3.5 -> interp(RUN, mph) to "your pace (${fmtDec(mph, 1)} mph)"
+            mph != null && a == "run" -> interp(WALK, mph) to "your pace (${fmtDec(mph, 1)} mph, a walking speed)"
+            mph != null && a == "walk" && mph <= 5.5 -> interp(WALK, mph) to "your pace (${fmtDec(mph, 1)} mph)"
+            mph != null && a == "walk" -> interp(RUN, mph) to "your pace (${fmtDec(mph, 1)} mph, a running speed)"
+            mph != null && a == "bike" && mph in 4.0..30.0 -> interp(BIKE, mph) to "your speed (${fmtDec(mph, 1)} mph)"
+            else -> base to "a typical ${a.ifBlank { "workout" }}"
+        }
+    }
+
+    /**
+     * Weight training: Compendium 02054 (multiple exercises, 8–15 reps, 3.5 METs), 02052 (heavy squats/deadlifts,
+     * 5.0 METs) when most sets are 6 reps or fewer, or 02056 (bodyweight exercises, 3.0 METs).
+     */
+    fun liftMet(w: Workout): Double {
+        val sets = w.lifts.flatMap { it.sets }
+        if (sets.isEmpty()) return 0.0
+        return when {
+            sets.all { it.kg <= 0 } -> 3.0
+            sets.count { it.kg > 0 && it.reps in 1..6 } * 2 > sets.size -> 5.0
+            else -> 3.5
+        }
+    }
+
+    /** Minutes spent lifting: the logged time minus cardio, or worked out from sets (~40 s each) and the rests. */
+    fun liftMinutes(w: Workout): Double {
+        if (w.lifts.isEmpty()) return 0.0
+        w.minutes?.let { total -> return (total - w.cardio.sumOf { it.minutes }).coerceAtLeast(0.0) }
+        var secs = 0.0
+        w.lifts.forEachIndexed { i, l ->
+            val n = l.sets.size
+            if (n == 0) return@forEachIndexed
+            secs += n * 40.0 + (n - 1) * (l.rest ?: Rest.betweenSets(l.exercise))
+            if (i < w.lifts.lastIndex) secs += l.restAfter ?: Rest.betweenExercises(l.exercise)
+        }
+        return secs / 60.0
+    }
+
+    fun liftKcal(w: Workout, bodyKg: Double): Double? =
+        if (w.lifts.isEmpty()) null else netKcal(liftMet(w), bodyKg, liftMinutes(w))
 }
