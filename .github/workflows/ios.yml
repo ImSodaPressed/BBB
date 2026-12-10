@@ -75,8 +75,27 @@ jobs:
         run: |
           set -o pipefail
           KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
-          printf '%s' "$ASC_KEY_P8" > "$KEY"
-          grep -q "BEGIN PRIVATE KEY" "$KEY" || { echo "ASC_KEY_P8 should be the whole .p8 file, including the BEGIN/END lines"; exit 1; }
+          # Accept the key however it was pasted: the whole .p8 file, the file with its line breaks lost,
+          # just the long middle part, or the file base64-encoded.
+          RAW=$(printf '%s' "$ASC_KEY_P8" | tr -d '\r')
+          BODY=$(printf '%s' "$RAW" | sed -e 's/-----BEGIN PRIVATE KEY-----//' -e 's/-----END PRIVATE KEY-----//' | tr -d ' \n\t"')
+          if ! printf '%s' "$RAW" | grep -q "BEGIN PRIVATE KEY"; then
+            DEC=$(printf '%s' "$BODY" | base64 --decode 2>/dev/null || true)
+            if printf '%s' "$DEC" | grep -q "BEGIN PRIVATE KEY"; then
+              BODY=$(printf '%s' "$DEC" | tr -d '\r' | sed -e 's/-----BEGIN PRIVATE KEY-----//' -e 's/-----END PRIVATE KEY-----//' | tr -d ' \n\t')
+            fi
+          fi
+          if ! printf '%s' "$BODY" | grep -Eq '^[A-Za-z0-9+/=]{150,}$'; then
+            echo "::error::ASC_KEY_P8 doesn't look like an App Store Connect key (${#BODY} key characters found)."
+            echo "Open the AuthKey_XXXXXXXXXX.p8 file you downloaded in Notepad/TextEdit, select all, copy, and paste it as the ASC_KEY_P8 secret."
+            echo "It is about 250 characters between -----BEGIN PRIVATE KEY----- and -----END PRIVATE KEY-----. Don't paste the Key ID or Issuer ID there."
+            exit 1
+          fi
+          { echo "-----BEGIN PRIVATE KEY-----"; printf '%s' "$BODY" | fold -w 64; echo; echo "-----END PRIVATE KEY-----"; } > "$KEY"
+          [ "$IOS_BUNDLE_ID" != "com.bbb.app" ] || { echo "::error::Set your own bundle ID: GitHub → Settings → Secrets and variables → Actions → Variables → IOS_BUNDLE_ID (the same one you picked in App Store Connect)."; exit 1; }
+          for v in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID IOS_BUNDLE_ID; do
+            [ -n "${!v}" ] || { echo "::error::$v is missing. Add it in GitHub → Settings → Secrets and variables → Actions (IOS_BUNDLE_ID is under Variables)."; exit 1; }
+          done
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           cd iosApp
           xcodebuild -project BBB.xcodeproj -scheme BBB -configuration Release \
