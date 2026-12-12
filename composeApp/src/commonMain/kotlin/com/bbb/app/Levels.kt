@@ -75,9 +75,9 @@ import kotlin.math.roundToInt
 @Serializable
 data class DayXp(val date: String, val done: Int, val total: Int)
 
-/** Where you stand: [level], XP into this level, and XP the level needs. */
-data class LevelInfo(val xp: Int, val level: Int, val into: Int, val need: Int) {
-    val rank: Int get() = Levels.rankOf(level)
+/** Where you stand: [rank] (0 = Cadet … 10 = General), XP into this rank, and XP this rank needs to the next (0 at the top). */
+data class LevelInfo(val xp: Int, val rank: Int, val into: Int, val need: Int) {
+    val top: Boolean get() = rank >= Levels.RANKS.lastIndex
     val fraction: Float get() = if (need <= 0) 1f else into.toFloat() / need
 }
 
@@ -87,8 +87,8 @@ data class LevelInfo(val xp: Int, val level: Int, val into: Int, val need: Int) 
  *   +20 when every mission that day is done
  *   +2 per day of streak (days in a row with at least one mission), up to +20
  *   +50 on the 5th active day of a Mon–Sun week, and +50 more on the 7th
- * Each level needs a bit more than the last: 50 XP for level 2, ~150 by level 10, ~700 by level 30, ~1,500 by level 50.
- * Rank goes up every 5 levels; General from level 51 on.
+ * No sub-levels: XP goes straight towards the next rank. The total XP for each rank is the same as when
+ * ranks came every 5 levels (310 XP for Specialist 1 … 31,885 XP for General).
  */
 object Levels {
     val RANKS = listOf(
@@ -99,22 +99,26 @@ object Levels {
         Res.drawable.rank_0, Res.drawable.rank_1, Res.drawable.rank_2, Res.drawable.rank_3, Res.drawable.rank_4, Res.drawable.rank_5,
         Res.drawable.rank_6, Res.drawable.rank_7, Res.drawable.rank_8, Res.drawable.rank_9, Res.drawable.rank_10,
     )
-    const val PER_RANK = 5
+    /** The old per-level step (ranks used to come every 5 levels); kept only to work out the rank totals. */
+    private fun oldStep(level: Int): Int = ((50 + 3 * (level - 1).toDouble().pow(1.6)) / 5).roundToInt() * 5
 
-    /** XP needed to go from [level] to the next one. */
-    fun need(level: Int): Int = ((50 + 3 * (level - 1).toDouble().pow(1.6)) / 5).roundToInt() * 5
+    /** Total XP needed to reach each rank: 0, 310, 905, 1,960 … 31,885. */
+    val RANK_XP: List<Int> = RANKS.indices.map { r -> (1..r * 5).sumOf { oldStep(it) } }
 
-    fun rankOf(level: Int): Int = ((level - 1) / PER_RANK).coerceIn(0, RANKS.lastIndex)
-    fun firstLevelOf(rank: Int): Int = rank * PER_RANK + 1
+    /** Total XP needed to reach [rank]. */
+    fun xpToReach(rank: Int): Int = RANK_XP[rank.coerceIn(0, RANKS.lastIndex)]
 
-    /** Total XP needed to reach [level]. */
-    fun xpToReach(level: Int): Int = (1 until level).sumOf { need(it) }
+    /** Rank for a total of [xp]. */
+    fun rankFor(xp: Int): Int = RANK_XP.indexOfLast { xp >= it }.coerceAtLeast(0)
+
+    /** Rank an old saved level number (from before sub-levels were removed) stood for. */
+    fun rankOfOldLevel(level: Int): Int = ((level - 1) / 5).coerceIn(0, RANKS.lastIndex)
 
     fun info(xp: Int): LevelInfo {
-        var level = 1
-        var left = xp
-        while (left >= need(level)) { left -= need(level); level++ }
-        return LevelInfo(xp, level, left, need(level))
+        val rank = rankFor(xp)
+        val base = xpToReach(rank)
+        val need = if (rank >= RANKS.lastIndex) 0 else xpToReach(rank + 1) - base
+        return LevelInfo(xp, rank, xp - base, need)
     }
 
     /** XP for each day in [days] (any order), as date → XP. */
@@ -172,13 +176,15 @@ fun LevelCard(vm: MainViewModel) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(Levels.RANKS[info.rank], style = MaterialTheme.typography.titleLarge, color = Lofi.Lavender, modifier = Modifier.weight(1f))
-                    Text("LV ${info.level}", style = MaterialTheme.typography.titleLarge, color = Lofi.Butter)
+                    Text("${thousands(info.xp)} XP", style = MaterialTheme.typography.titleLarge, color = Lofi.Butter)
                 }
                 PixelBar(info.fraction, Lofi.Butter)
                 Row {
-                    Text("${info.into} / ${info.need} XP", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted, modifier = Modifier.weight(1f))
-                    val nextRank = if (info.rank < Levels.RANKS.lastIndex) "${Levels.RANKS[info.rank + 1]} at LV ${Levels.firstLevelOf(info.rank + 1)}" else "Top rank"
-                    Text(nextRank, style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
+                    Text(
+                        if (info.top) "Top rank" else "${thousands(info.into)} / ${thousands(info.need)} XP",
+                        style = MaterialTheme.typography.labelSmall, color = Lofi.Muted, modifier = Modifier.weight(1f),
+                    )
+                    if (!info.top) Text("Next: ${Levels.RANKS[info.rank + 1]}", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
                 }
                 vm.xpToday.takeIf { it > 0 }?.let {
                     Text("+$it XP today", style = MaterialTheme.typography.labelSmall, color = Lofi.Mint)
@@ -186,33 +192,32 @@ fun LevelCard(vm: MainViewModel) {
             }
         }
     }
-    if (ladder) RankLadder(info.level, onDismiss = { ladder = false })
+    if (ladder) RankLadder(info.rank, onDismiss = { ladder = false })
 }
 
-/** Small badge + rank + level for a person, e.g. above the heat maps. Tap the badge for the ladder. */
+/** Small badge + rank for a person, e.g. above the heat maps. Tap the badge for the ladder. */
 @Composable
-fun RankTag(name: String, color: Color, level: Int?, modifier: Modifier = Modifier) {
+fun RankTag(name: String, color: Color, xp: Int?, modifier: Modifier = Modifier) {
     var ladder by remember { mutableStateOf(false) }
+    val rank = xp?.let { Levels.rankFor(it) }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (level == null) {
+        if (xp == null || rank == null) {
             Text("$name · no rank yet", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
             return@Row
         }
-        val rank = Levels.rankOf(level)
         RankBadge(rank, 44.dp, Modifier.clip(RoundedCornerShape(6.dp)).clickable { ladder = true })
         Column {
             Text(name, style = MaterialTheme.typography.titleSmall, color = color)
             Text(Levels.RANKS[rank], style = MaterialTheme.typography.labelMedium, color = Lofi.Cream)
-            Text("LV $level", style = MaterialTheme.typography.labelSmall, color = Lofi.Butter)
+            Text("${thousands(xp)} XP", style = MaterialTheme.typography.labelSmall, color = Lofi.Butter)
         }
     }
-    if (ladder && level != null) RankLadder(level, onDismiss = { ladder = false })
+    if (ladder && rank != null) RankLadder(rank, onDismiss = { ladder = false })
 }
 
-/** Every rank, its badge and the levels it covers; yours is marked. */
+/** Every rank, its badge and the XP it takes; yours is marked. */
 @Composable
-fun RankLadder(level: Int, onDismiss: () -> Unit) {
-    val mine = Levels.rankOf(level)
+fun RankLadder(mine: Int, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         PixelPanel(Modifier.fillMaxWidth().padding(16.dp), fill = Lofi.Night) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -220,7 +225,7 @@ fun RankLadder(level: Int, onDismiss: () -> Unit) {
                     Text("RANKS", style = MaterialTheme.typography.headlineSmall, color = Lofi.Butter, modifier = Modifier.weight(1f))
                     TextButton(onClick = onDismiss) { Text("Close", color = Lofi.Muted) }
                 }
-                Text("Earn XP by finishing missions and showing up day after day. Every 5 levels is a new rank.",
+                Text("Earn XP by finishing missions and showing up day after day. Reach the XP total to earn the next rank.",
                     style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
                 LazyColumn(Modifier.height(480.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(Levels.RANKS.indices.reversed().toList()) { r ->
@@ -239,10 +244,8 @@ fun RankLadder(level: Int, onDismiss: () -> Unit) {
                             RankBadge(r, 52.dp)
                             Column(Modifier.weight(1f)) {
                                 Text(Levels.RANKS[r], style = MaterialTheme.typography.titleMedium, color = if (here) Lofi.Butter else Lofi.Cream)
-                                val from = Levels.firstLevelOf(r)
                                 Text(
-                                    (if (r == Levels.RANKS.lastIndex) "Level $from+" else "Levels $from–${from + Levels.PER_RANK - 1}") +
-                                        " · ${thousands(Levels.xpToReach(from))} XP",
+                                    if (r == 0) "Starting rank" else "${thousands(Levels.xpToReach(r))} XP",
                                     style = MaterialTheme.typography.labelSmall, color = Lofi.Muted,
                                 )
                             }
@@ -257,14 +260,13 @@ fun RankLadder(level: Int, onDismiss: () -> Unit) {
 }
 
 /**
- * Full-screen level-up moment ("scanner upgrade"): a green beam sweeps down the badge, rebuilding it
+ * Full-screen rank-up moment ("scanner upgrade") from rank [from] to rank [to]: a green beam sweeps down the badge, rebuilding it
  * line by line as the new rank, then a glint runs across it. Tap anywhere to close.
  */
 @Composable
 fun LevelUpOverlay(from: Int, to: Int, onDone: () -> Unit) {
-    val oldRank = Levels.rankOf(from)
-    val newRank = Levels.rankOf(to)
-    val rankUp = newRank != oldRank
+    val oldRank = from.coerceIn(0, Levels.RANKS.lastIndex)
+    val newRank = to.coerceIn(0, Levels.RANKS.lastIndex)
     val t = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         Sfx.levelUp()
@@ -283,7 +285,7 @@ fun LevelUpOverlay(from: Int, to: Int, onDone: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(if (rankUp) "RANK UP!" else "LEVEL UP!", style = MaterialTheme.typography.displayMedium, color = Lofi.Butter,
+            Text("RANK UP!", style = MaterialTheme.typography.displayMedium, color = Lofi.Butter,
                 modifier = Modifier.graphicsLayer { val k = 0.6f + 0.4f * pop + 0.12f * kotlin.math.sin(pop * 3.1416f); scaleX = k; scaleY = k; alpha = pop })
             Box(Modifier.size(width = 150.dp, height = 240.dp), contentAlignment = Alignment.Center) {
                 // old badge: only the part the beam hasn't reached yet
@@ -322,8 +324,9 @@ fun LevelUpOverlay(from: Int, to: Int, onDone: () -> Unit) {
                     }
                 }
             }
-            Text(if (done) "Level $to" else "Level $from", style = MaterialTheme.typography.headlineLarge, color = if (done) Lofi.Butter else Lofi.Cream)
-            Text(Levels.RANKS[if (done) newRank else oldRank], style = MaterialTheme.typography.headlineSmall, color = Lofi.Lavender, textAlign = TextAlign.Center)
+            Text(Levels.RANKS[if (done) newRank else oldRank], style = MaterialTheme.typography.headlineLarge,
+                color = if (done) Lofi.Butter else Lofi.Cream, textAlign = TextAlign.Center)
+            Text(if (done) "Promoted" else "Scanning…", style = MaterialTheme.typography.headlineSmall, color = Lofi.Lavender, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Text("Tap to continue", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
         }

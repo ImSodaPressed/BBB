@@ -29,6 +29,17 @@ object Missions {
     /** Weigh-in first, as asked; then meals, training and protein. */
     val DEFAULTS = listOf(MissionDef(1, "weigh"), MissionDef(2, "meals"), MissionDef(3, "train"), MissionDef(4, "protein"))
     val DAY_LETTERS = listOf("M", "T", "W", "T", "F", "S", "S")
+    /** Train has to be on at least this many days a week. */
+    const val MIN_TRAIN_DAYS = 2
+
+    /** Days a mission is on as a set (an empty list in [MissionDef.days] means all seven). */
+    fun daySet(d: MissionDef): Set<Int> = d.days.ifEmpty { (1..7).toList() }.toSet()
+
+    /** Days to save: all seven are stored as "every day" (empty). */
+    fun daysToSave(days: Set<Int>): List<Int> = if (days.size >= 7) emptyList() else days.sorted()
+
+    /** Fewest days a mission can be on. */
+    fun minDays(d: MissionDef): Int = if (d.kind == "train") MIN_TRAIN_DAYS else 1
 
     fun daysLabel(days: List<Int>): String = when {
         days.isEmpty() || days.size == 7 -> "every day"

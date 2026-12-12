@@ -43,12 +43,18 @@ class Store {
     fun loadMissions() = load("missions", ListSerializer(MissionDef.serializer()), Missions.DEFAULTS).ifEmpty { Missions.DEFAULTS }
     fun saveMissions(list: List<MissionDef>) = save("missions", ListSerializer(MissionDef.serializer()), list)
 
+    /** True once the one-time "pick your training days" prompt has been answered. */
+    fun loadTrainDaysAsked(): Boolean = KeyValue.get("trainDaysAsked") == "1"
+    fun saveTrainDaysAsked() = KeyValue.put("trainDaysAsked", "1")
+
     fun loadTicks() = load("missionTicks", ListSerializer(MissionTicks.serializer()), emptyList())
     fun saveTicks(list: List<MissionTicks>) = save("missionTicks", ListSerializer(MissionTicks.serializer()), list)
     fun loadXpDays() = load("xpDays", ListSerializer(DayXp.serializer()), emptyList())
     fun saveXpDays(list: List<DayXp>) = save("xpDays", ListSerializer(DayXp.serializer()), list)
-    fun loadLevelSeen(): Int = KeyValue.get("levelSeen")?.toIntOrNull() ?: 0
-    fun saveLevelSeen(level: Int) = KeyValue.put("levelSeen", level.toString())
+    /** Last rank the rank-up screen was shown for; falls back to the old saved level (ranks came every 5 levels). */
+    fun loadRankSeen(): Int? = KeyValue.get("rankSeen")?.toIntOrNull()
+        ?: KeyValue.get("levelSeen")?.toIntOrNull()?.takeIf { it > 0 }?.let { Levels.rankOfOldLevel(it) }
+    fun saveRankSeen(rank: Int) = KeyValue.put("rankSeen", rank.toString())
 
     fun loadAccount() = load("account", Account.serializer(), Account())
     fun saveAccount(a: Account) = save("account", Account.serializer(), a)

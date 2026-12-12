@@ -153,6 +153,7 @@ private fun AppContent(vm: MainViewModel, device: DeviceActions) {
             }
             vm.busy?.let { BusyOverlay(it) }
             vm.levelUp?.let { (from, to) -> LevelUpOverlay(from, to, onDone = { vm.levelUp = null }) }
+            if (vm.askTrainDays && vm.levelUp == null) TrainDaysPrompt(vm)
             device.listeningPrompt?.let { ListeningOverlay(it, onDone = { device.stopListening() }) }
         }
     }

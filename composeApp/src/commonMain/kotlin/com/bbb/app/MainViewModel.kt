@@ -704,6 +704,29 @@ class MainViewModel {
         refreshXp()
     }
 
+    /** Show the one-time prompt to pick training days (Train is no longer every day). */
+    var askTrainDays by mutableStateOf(!store.loadTrainDaysAsked())
+        private set
+
+    /** Train's days from the one-time prompt (at least [Missions.MIN_TRAIN_DAYS]). */
+    fun setTrainDays(days: Set<Int>) {
+        if (days.size < Missions.MIN_TRAIN_DAYS) return
+        val list = missions.ifEmpty { Missions.DEFAULTS }.let { l ->
+            if (l.any { it.kind == "train" }) l else l + Missions.DEFAULTS.first { it.kind == "train" }
+        }
+        saveMissions(list.map { if (it.kind == "train") it.copy(days = Missions.daysToSave(days)) else it })
+        store.saveTrainDaysAsked()
+        askTrainDays = false
+    }
+
+    /** Weekly schedule: new days for each mission by id. */
+    fun saveSchedule(days: Map<Long, Set<Int>>) {
+        saveMissions(missions.map { d ->
+            val s = days[d.id] ?: return@map d
+            if (s.size < Missions.minDays(d)) d else d.copy(days = Missions.daysToSave(s))
+        })
+    }
+
     fun ticked(date: String, id: Long): Boolean = ticks.any { it.date == date && id in it.ids }
 
     fun toggleTick(date: String, id: Long) {
@@ -721,7 +744,7 @@ class MainViewModel {
         private set
     var xpToday by mutableStateOf(0)
         private set
-    /** Set when you've just gone up a level: old level to new level. */
+    /** Set when you've just gone up a rank: old rank to new rank. */
     var levelUp by mutableStateOf<Pair<Int, Int>?>(null)
 
     /**
@@ -757,11 +780,11 @@ class MainViewModel {
         if (info.xp != levelInfo.xp) profileDirty = true
         levelInfo = info
         xpToday = per[t.toString()] ?: 0
-        val seen = store.loadLevelSeen()
-        if (seen == 0) store.saveLevelSeen(info.level)
-        else if (info.level > seen) {
-            levelUp = seen to info.level
-            store.saveLevelSeen(info.level)
+        val seen = store.loadRankSeen()
+        if (seen == null) store.saveRankSeen(info.rank)
+        else if (info.rank > seen) {
+            levelUp = seen to info.rank
+            store.saveRankSeen(info.rank)
         }
     }
 

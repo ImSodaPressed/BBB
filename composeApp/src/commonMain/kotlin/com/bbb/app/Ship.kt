@@ -205,6 +205,7 @@ fun missionsOn(
 private fun MissionsCard(vm: MainViewModel, onOpen: (Room, Int) -> Unit, onGym: (GymRequest) -> Unit) {
     var editing by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
+    var scheduling by remember { mutableStateOf(false) }
     val orders = todaysMissions(vm)
     ShipCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -261,15 +262,117 @@ private fun MissionsCard(vm: MainViewModel, onOpen: (Room, Int) -> Unit, onGym: 
                         else Spacer(Modifier.width(40.dp))
                     }
                 }
-                PixelButton("+ Add mission", outlined = true, color = Lofi.Peach, modifier = Modifier.fillMaxWidth(), onClick = { adding = true })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PixelButton("+ Add mission", outlined = true, color = Lofi.Peach, modifier = Modifier.weight(1f), onClick = { adding = true })
+                    PixelButton("Weekly schedule", outlined = true, color = Lofi.Lavender, modifier = Modifier.weight(1f), onClick = { scheduling = true })
+                }
                 Text(
-                    "The four built-in missions can be moved but not removed. A routine mission replaces Train on its days.",
+                    "The four built-in missions can be moved but not removed. Train needs at least ${Missions.MIN_TRAIN_DAYS} days a week. " +
+                        "A routine mission replaces Train on its days.",
                     style = MaterialTheme.typography.labelSmall, color = Lofi.Muted,
                 )
             }
         }
     }
     if (adding) AddMissionDialog(vm, onDismiss = { adding = false }) { m -> vm.saveMissions(vm.missions + m); adding = false }
+    if (scheduling) ScheduleDialog(vm, onDismiss = { scheduling = false })
+}
+
+/** A row of M T W T F S S toggles. */
+@Composable
+private fun DayToggles(days: Set<Int>, color: Color = Lofi.Peach, onToggle: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Missions.DAY_LETTERS.forEachIndexed { i, l ->
+            val d = i + 1
+            val on = d in days
+            val shape = RoundedCornerShape(10.dp)
+            Box(
+                Modifier.weight(1f).height(36.dp).clip(shape).background(if (on) color else Lofi.Night)
+                    .border(1.dp, if (on) color else Lofi.Line, shape).clickable { onToggle(d) },
+                contentAlignment = Alignment.Center,
+            ) { Text(l, style = MaterialTheme.typography.labelLarge, color = if (on) Lofi.Night else Lofi.Cream) }
+        }
+    }
+}
+
+/** The week at a glance: which days each mission is on. Train needs at least 2 days, the rest at least 1. */
+@Composable
+private fun ScheduleDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    var plan by remember { mutableStateOf(vm.missions.associate { it.id to Missions.daySet(it) }) }
+    val short = vm.missions.filter { (plan[it.id]?.size ?: 7) < Missions.minDays(it) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Lofi.Panel,
+        title = { Text("Weekly schedule") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Pick the days each mission shows up on.", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                vm.missions.forEach { d ->
+                    val days = plan[d.id] ?: emptySet()
+                    val train = d.kind == "train"
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(missionName(vm, d), style = MaterialTheme.typography.bodyMedium,
+                                color = if (train) Lofi.Lavender else Lofi.Cream, modifier = Modifier.weight(1f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (days.isEmpty()) "off" else Missions.daysLabel(days.toList()),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (days.size < Missions.minDays(d)) Lofi.Red else Lofi.Muted,
+                            )
+                        }
+                        DayToggles(days, if (train) Lofi.Lavender else Lofi.Peach) { day ->
+                            plan = plan + (d.id to (if (day in days) days - day else days + day))
+                        }
+                        if (train) Text("At least ${Missions.MIN_TRAIN_DAYS} days a week", style = MaterialTheme.typography.labelSmall,
+                            color = if (days.size < Missions.MIN_TRAIN_DAYS) Lofi.Red else Lofi.Muted)
+                    }
+                }
+                if (short.isNotEmpty()) Text(
+                    "Pick more days for: " + short.joinToString(", ") { missionName(vm, it) },
+                    style = MaterialTheme.typography.labelSmall, color = Lofi.Red,
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(enabled = short.isEmpty(), onClick = { vm.saveSchedule(plan); onDismiss() }) {
+                Text("Save", color = if (short.isEmpty()) Lofi.Peach else Lofi.Muted)
+            }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel", color = Lofi.Muted) } },
+    )
+}
+
+/** One-time prompt: Train is no longer every day, so pick (at least) 2 days a week to train. */
+@Composable
+fun TrainDaysPrompt(vm: MainViewModel) {
+    var days by remember { mutableStateOf(setOf<Int>()) }
+    val ok = days.size >= Missions.MIN_TRAIN_DAYS
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = {},
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        containerColor = Lofi.Panel,
+        title = { Text("Training days", color = Lofi.Lavender) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "The Train mission no longer shows up every day. Pick at least ${Missions.MIN_TRAIN_DAYS} days a week to train.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                DayToggles(days, Lofi.Lavender) { d -> days = if (d in days) days - d else days + d }
+                Text(
+                    if (ok) "Train on " + Missions.daysLabel(days.toList()) else "${days.size} of ${Missions.MIN_TRAIN_DAYS} picked",
+                    style = MaterialTheme.typography.labelSmall, color = if (ok) Lofi.Mint else Lofi.Muted,
+                )
+                Text("You can change this later: Bridge › Edit › Weekly schedule.", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(enabled = ok, onClick = { vm.setTrainDays(days) }) {
+                Text("Lock in", color = if (ok) Lofi.Lavender else Lofi.Muted)
+            }
+        },
+    )
 }
 
 private fun missionName(vm: MainViewModel, d: MissionDef): String = when (d.kind) {
@@ -327,18 +430,7 @@ private fun AddMissionDialog(vm: MainViewModel, onDismiss: () -> Unit, onAdd: (M
                     )
                 }
                 Text("DAYS", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Missions.DAY_LETTERS.forEachIndexed { i, l ->
-                        val d = i + 1
-                        val on = d in days
-                        val shape = RoundedCornerShape(10.dp)
-                        Box(
-                            Modifier.weight(1f).height(40.dp).clip(shape).background(if (on) Lofi.Peach else Lofi.Night)
-                                .border(1.dp, if (on) Lofi.Peach else Lofi.Line, shape).clickable { days = if (on) days - d else days + d },
-                            contentAlignment = Alignment.Center,
-                        ) { Text(l, style = MaterialTheme.typography.labelLarge, color = if (on) Lofi.Night else Lofi.Cream) }
-                    }
-                }
+                DayToggles(days) { d -> days = if (d in days) days - d else days + d }
                 Text(
                     if (days.isEmpty()) "No days picked = every day" else "Shows on " + Missions.daysLabel(days.toList()),
                     style = MaterialTheme.typography.labelSmall, color = Lofi.Muted,
