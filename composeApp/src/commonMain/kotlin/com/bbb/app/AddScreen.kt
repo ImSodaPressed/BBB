@@ -841,6 +841,7 @@ private fun ReviewCard(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PortionDialog(
     food: FoodCandidate,
@@ -849,14 +850,18 @@ fun PortionDialog(
     onDismiss: () -> Unit,
     onConfirm: (FoodCandidate, Double) -> Unit,
 ) {
-    var grams by remember(food) { mutableStateOf(fmt(initialGrams)) }
+    val measures = remember(food) { Measures.forFood(food) }
+    val start = remember(food) { Measures.startWith(measures, initialGrams) }
+    var unit by remember(food) { mutableStateOf(start.first) }
+    var qty by remember(food) { mutableStateOf(fmt(start.second)) }
     var editing by remember(food) { mutableStateOf(false) }
     var kcal by remember(food) { mutableStateOf("") }
     var protein by remember(food) { mutableStateOf("") }
     var carbs by remember(food) { mutableStateOf("") }
     var fat by remember(food) { mutableStateOf("") }
 
-    val g = grams.num()?.takeIf { it > 0 }
+    val g = qty.num()?.takeIf { it > 0 }?.let { it * unit.gramsEach }
+    val grams = g?.let { fmt(it) }.orEmpty()
     // When correcting, the user types the values for the amount eaten (e.g. one serving from the label).
     val per100 = if (editing && g != null) {
         Nutrients(
@@ -883,18 +888,46 @@ fun PortionDialog(
                 per100.sanityWarning()?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
-                Text("Portion", style = MaterialTheme.typography.labelLarge)
-                food.portions.forEach { p ->
-                    TextButton(onClick = { grams = fmt(p.grams) }) { Text("${p.label} — ${fmt(p.grams)} g") }
+                Text("Amount eaten", style = MaterialTheme.typography.labelLarge)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = qty,
+                        onValueChange = { qty = it },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.width(110.dp),
+                    )
+                    Text(unit.name, style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender, modifier = Modifier.weight(1f),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                OutlinedTextField(
-                    value = grams,
-                    onValueChange = { grams = it },
-                    label = { Text("Amount eaten (g)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                )
+                Text("UNIT", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                ) {
+                    measures.forEach { m ->
+                        FilterChip(
+                            selected = m == unit,
+                            onClick = {
+                                if (m != unit) {
+                                    val now = g
+                                    qty = if (m.kind == Measure.Kind.MASS && now != null) fmt(now / m.gramsEach) else "1"
+                                    unit = m
+                                }
+                            },
+                            label = { Text(m.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
+                if (unit.kind != Measure.Kind.MASS) {
+                    Text("1 ${unit.name} = ${fmt(unit.gramsEach)} g · ${unit.source}", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                }
+                if (measures.none { it.kind != Measure.Kind.MASS }) {
+                    Text("No cup, spoon or piece weights listed for this food, so only grams and ounces.",
+                        style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                }
                 if (g != null) {
+                    if (unit.name != "g") Text("= $grams g", style = MaterialTheme.typography.bodyMedium)
                     Text("This amount: ${per100.forGrams(g).shortText()}", fontWeight = FontWeight.SemiBold)
                     Micros.summary(Micros.scale(food.extra, g))?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Lofi.Muted) }
                 }
@@ -995,6 +1028,10 @@ private fun CustomFoodDialog(
                     OutlinedTextField(grams, { grams = it }, label = { Text("Grams") }, singleLine = true, modifier = Modifier.weight(1f),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 }
+                Text(
+                    "Write the serving like the label does (2 tbsp, 1 cup, 3 cookies) and the app works out tbsp, tsp, cups or one cookie from it.",
+                    style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
+                )
                 Text("Numbers for that serving, from the label:", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
                 MacroField("Calories (kcal)", kcal, Lofi.Peach) { kcal = it }
                 MacroField("Protein (g)", protein, Lofi.Pink) { protein = it }
