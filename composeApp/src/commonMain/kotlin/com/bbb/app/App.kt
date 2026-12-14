@@ -181,6 +181,7 @@ private fun AppContent(vm: MainViewModel, device: DeviceActions) {
             food = c,
             initialGrams = vm.pendingGrams,
             meal = vm.meal,
+            targets = vm.targets,
             onDismiss = { vm.pending = null },
             onConfirm = { food, grams ->
                 vm.addEntry(food, grams)

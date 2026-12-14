@@ -1,5 +1,7 @@
 package com.bbb.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
@@ -54,6 +56,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
@@ -841,6 +844,7 @@ private fun ReviewCard(
     }
 }
 
+/** The amount screen ("nutrition label" look): picture, amount + unit, then a label with the numbers for that amount. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PortionDialog(
@@ -849,6 +853,7 @@ fun PortionDialog(
     meal: Meal,
     onDismiss: () -> Unit,
     onConfirm: (FoodCandidate, Double) -> Unit,
+    targets: Targets? = null,
 ) {
     val measures = remember(food) { Measures.forFood(food) }
     val start = remember(food) { Measures.startWith(measures, initialGrams) }
@@ -869,42 +874,39 @@ fun PortionDialog(
             (carbs.num() ?: 0.0) * 100 / g, (fat.num() ?: 0.0) * 100 / g,
         )
     } else food.per100
+    val n = g?.let { per100.forGrams(it) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = Lofi.Panel,
         title = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                FoodThumb(food.name, food.imageUrl, food.gtin, size = 140.dp, per100 = food.per100)
-                Text(food.displayName, style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FoodThumb(food.name, food.imageUrl, food.gtin, size = 104.dp, per100 = food.per100)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(food.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        food.source + (food.barcode?.let { " · $it" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall, color = Lofi.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Source: ${food.source}" + (food.barcode?.let { " · barcode $it" } ?: ""),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text("Per 100 g: ${per100.shortText()}", style = MaterialTheme.typography.bodySmall)
-                per100.sanityWarning()?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-                Text("Amount eaten", style = MaterialTheme.typography.labelLarge)
+                Text("AMOUNT", style = MaterialTheme.typography.labelLarge, color = Lofi.Muted)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = qty,
                         onValueChange = { qty = it },
                         singleLine = true,
+                        textStyle = MaterialTheme.typography.titleLarge,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.width(110.dp),
                     )
                     Text(unit.name, style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender, modifier = Modifier.weight(1f),
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Text("UNIT", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
-                androidx.compose.foundation.layout.FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
-                ) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     measures.forEach { m ->
                         FilterChip(
                             selected = m == unit,
@@ -926,43 +928,88 @@ fun PortionDialog(
                     Text("No cup, spoon or piece weights listed for this food, so only grams and ounces.",
                         style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
                 }
-                if (g != null) {
-                    if (unit.name != "g") Text("= $grams g", style = MaterialTheme.typography.bodyMedium)
-                    Text("This amount: ${per100.forGrams(g).shortText()}", fontWeight = FontWeight.SemiBold)
-                    Micros.summary(Micros.scale(food.extra, g))?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Lofi.Muted) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(
-                        checked = editing,
-                        onCheckedChange = { on ->
-                            if (on && g != null) {
-                                val n = food.per100.forGrams(g)
-                                kcal = fmt(n.kcal); protein = fmt(n.protein); carbs = fmt(n.carbs); fat = fmt(n.fat)
-                            }
-                            editing = on
-                        },
-                        enabled = g != null,
+
+                // the nutrition label for this amount
+                Column(
+                    Modifier.fillMaxWidth().border(2.dp, Lofi.Cream, RoundedCornerShape(4.dp)).background(Lofi.Night)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text("NUTRITION", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        if (g == null) "enter an amount" else "for $grams g" + if (unit.name != "g") " · ${qty.trim()} ${unit.name}" else "",
+                        style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Correct values to match the label", style = MaterialTheme.typography.bodyMedium)
+                    Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(5.dp).background(Lofi.Cream))
+                    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 2.dp)) {
+                        Text("Calories", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        Text(n?.kcal?.roundToInt()?.toString() ?: "–", style = MaterialTheme.typography.displaySmall, color = Lofi.Peach)
+                    }
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(Lofi.Line))
+                    if (targets != null) {
+                        Text("% of your day", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted,
+                            modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    }
+                    LabelRow("Protein", n?.protein, targets?.protein, Lofi.Pink)
+                    LabelRow("Carbs", n?.carbs, targets?.carbs, Lofi.Butter)
+                    LabelRow("Fat", n?.fat, targets?.fat, Lofi.Mint)
+                    if (g != null) Micros.summary(Micros.scale(food.extra, g))?.let {
+                        Box(Modifier.fillMaxWidth().height(2.dp).background(Lofi.Line))
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = Lofi.Muted, modifier = Modifier.padding(top = 4.dp))
+                    }
                 }
+                Text("Per 100 g: ${per100.shortText()}", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                per100.sanityWarning()?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = Lofi.Red)
+                }
+                TextButton(
+                    enabled = g != null,
+                    onClick = {
+                        if (!editing && g != null) {
+                            val v = food.per100.forGrams(g)
+                            kcal = fmt(v.kcal); protein = fmt(v.protein); carbs = fmt(v.carbs); fat = fmt(v.fat)
+                        }
+                        editing = !editing
+                    },
+                ) { Text(if (editing) "✓ Done fixing" else "Fix numbers to match the package label", color = Lofi.Lavender) }
                 if (editing) {
-                    Text("Enter the numbers for ${grams} g:", style = MaterialTheme.typography.bodySmall)
-                    NumberField("Calories (kcal)", kcal) { kcal = it }
-                    NumberField("Protein (g)", protein) { protein = it }
-                    NumberField("Carbs (g)", carbs) { carbs = it }
-                    NumberField("Fat (g)", fat) { fat = it }
+                    Text("Enter the numbers for $grams g:", style = MaterialTheme.typography.bodySmall)
+                    MacroField("Calories (kcal)", kcal, Lofi.Peach) { kcal = it }
+                    MacroField("Protein (g)", protein, Lofi.Pink) { protein = it }
+                    MacroField("Carbs (g)", carbs, Lofi.Butter) { carbs = it }
+                    MacroField("Fat (g)", fat, Lofi.Mint) { fat = it }
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            PixelButton(
+                "Add to ${meal.label}" + (n?.let { " · ${it.kcal.roundToInt()} kcal" } ?: ""),
                 enabled = g != null,
                 onClick = { onConfirm(food.copy(per100 = per100, source = if (editing) "${food.source} (corrected)" else food.source), g!!) },
-            ) { Text("Add to ${meal.label}") }
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Lofi.Muted) } },
     )
+}
+
+/** One macro line on the nutrition label: colour square, name, grams, % of today's target. */
+@Composable
+private fun LabelRow(name: String, grams: Double?, target: Int?, color: androidx.compose.ui.graphics.Color) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 5.dp)) {
+            Box(Modifier.size(12.dp).background(color))
+            Spacer(Modifier.width(10.dp))
+            Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(grams?.let { "${fmtDec(it, if (it < 10) 1 else 0)} g" } ?: "–", style = MaterialTheme.typography.titleMedium, color = color)
+            if (target != null && target > 0) {
+                Text(
+                    grams?.let { "${(it / target * 100).roundToInt()}%" } ?: "",
+                    style = MaterialTheme.typography.titleMedium, color = Lofi.Muted,
+                    modifier = Modifier.width(56.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Lofi.Line))
+    }
 }
 
 /** "▾ RECENT (12)": a section title that folds its list away. */
