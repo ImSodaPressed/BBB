@@ -126,7 +126,7 @@ class MainViewModel {
     fun saveMealFrom(name: String, from: List<FoodEntry>) {
         val items = from.map { e ->
             if (e.manual) FoodCandidate(e.name, null, e.source, e.per100, imageUrl = e.imageUrl) to 100.0
-            else FoodCandidate(e.name, null, e.source, e.per100, imageUrl = e.imageUrl, extra = e.extra) to e.grams
+            else FoodCandidate(entryName(e), e.brand, e.source, e.per100, imageUrl = e.imageUrl, extra = e.extra) to e.grams
         }
         if (items.isEmpty() || name.isBlank()) return
         val now = nowMillis()
@@ -173,7 +173,7 @@ class MainViewModel {
         var id = gid
         val added = m.items.map { (c, g) ->
             FoodEntry(id++, date.toString(), meal, c.displayName, c.source, g, c.per100,
-                imageUrl = c.imageUrl, extra = c.extra, groupId = gid, groupName = m.name, groupPhoto = m.photo)
+                imageUrl = c.imageUrl, extra = c.extra, groupId = gid, groupName = m.name, groupPhoto = m.photo, brand = c.brand)
         }
         save(entries + added)
         upsertMeal(m.name, m.items, m.photo)
@@ -283,7 +283,7 @@ class MainViewModel {
     fun addEntry(food: FoodCandidate, grams: Double, groupId: Long? = null, groupName: String? = null, groupPhoto: String? = null) {
         rememberPick(food)
         save(entries + FoodEntry(nextId(), date.toString(), meal, food.displayName, food.source, grams, food.per100,
-            imageUrl = food.imageUrl, extra = food.extra, groupId = groupId, groupName = groupName, groupPhoto = groupPhoto))
+            imageUrl = food.imageUrl, extra = food.extra, groupId = groupId, groupName = groupName, groupPhoto = groupPhoto, brand = food.brand))
     }
 
     fun addManual(name: String, n: Nutrients) {

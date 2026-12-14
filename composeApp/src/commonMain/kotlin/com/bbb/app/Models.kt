@@ -91,6 +91,7 @@ data class FoodEntry(
     val groupId: Long? = null,       // entries from one meal ("Sandwich") share a group
     val groupName: String? = null,
     val groupPhoto: String? = null,  // photo of the whole meal (file path), on every entry of the group
+    val brand: String? = null,       // brand of a product ([name] still ends with " (Brand)" for older builds)
 ) {
     val totals: Nutrients get() = if (manual) per100 else per100.forGrams(grams)
     val extraTotals: Map<String, Double> get() = if (manual) emptyMap() else Micros.scale(extra, grams)

@@ -76,18 +76,17 @@ fun GalleyMeals(vm: MainViewModel, onAdd: () -> Unit) {
                 item(key = "group_$gid") {
                     val open = expanded.contains(gid)
                     val n = vm.sum(members)
-                    FoodRow(
+                    FoodCard(
                         name = members.first().groupName ?: "Meal",
+                        brand = null,
                         imageUrl = members.firstNotNullOfOrNull { it.groupPhoto }?.let { photoUri(it) }
                             ?: members.firstNotNullOfOrNull { it.imageUrl },
-                        subtitle = "${members.size} items · P ${fmt(n.protein)} · C ${fmt(n.carbs)} · F ${fmt(n.fat)}  ${if (open) "▲" else "▼"}",
+                        n = n,
+                        amount = "${members.size} items ${if (open) "▲" else "▼"}",
                         onClick = { expanded = if (open) expanded - gid else expanded + gid },
                         trailing = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("${n.kcal.roundToInt()}", style = MaterialTheme.typography.titleSmall, color = Lofi.Peach)
-                                IconButton(onClick = { vm.deleteGroup(gid) }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = "Delete meal", tint = Lofi.Muted)
-                                }
+                            IconButton(onClick = { vm.deleteGroup(gid) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Delete meal", tint = Lofi.Muted)
                             }
                         },
                     )
@@ -96,11 +95,13 @@ fun GalleyMeals(vm: MainViewModel, onAdd: () -> Unit) {
                     items(members, key = { it.id }) { e ->
                         val n = e.totals
                         Row(Modifier.padding(start = 24.dp)) {
-                            FoodRow(
-                                name = e.name,
+                            FoodCard(
+                                name = entryName(e),
+                                brand = e.brand,
                                 imageUrl = e.imageUrl,
                                 per100 = e.per100.takeUnless { e.manual },
-                                subtitle = (if (e.manual) "custom" else "${fmt(e.grams)} g") + " · ${n.kcal.roundToInt()} kcal",
+                                n = n,
+                                amount = if (e.manual) "custom" else "${fmt(e.grams)} g",
                                 onClick = { editing = e },
                                 trailing = {
                                     IconButton(onClick = { vm.deleteEntry(e.id) }) {
@@ -114,19 +115,17 @@ fun GalleyMeals(vm: MainViewModel, onAdd: () -> Unit) {
             }
             items(list.filter { it.groupId == null }, key = { it.id }) { e ->
                 val n = e.totals
-                FoodRow(
-                    name = e.name,
+                FoodCard(
+                    name = entryName(e),
+                    brand = e.brand,
                     imageUrl = e.imageUrl,
                     per100 = e.per100.takeUnless { e.manual },
-                    subtitle = (if (e.manual) "custom" else "${fmt(e.grams)} g") +
-                        " · P ${fmt(n.protein)} · C ${fmt(n.carbs)} · F ${fmt(n.fat)}",
+                    n = n,
+                    amount = if (e.manual) "custom" else "${fmt(e.grams)} g",
                     onClick = { editing = e },
                     trailing = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${n.kcal.roundToInt()}", style = MaterialTheme.typography.titleSmall, color = Lofi.Peach)
-                            IconButton(onClick = { vm.deleteEntry(e.id) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = Lofi.Muted)
-                            }
+                        IconButton(onClick = { vm.deleteEntry(e.id) }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = Lofi.Muted)
                         }
                     },
                 )

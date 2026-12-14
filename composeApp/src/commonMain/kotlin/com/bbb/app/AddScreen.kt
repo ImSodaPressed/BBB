@@ -416,12 +416,15 @@ fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
         if (recents.isNotEmpty()) {
             item { FoldHeader("RECENT", recents.size, showRecent) { showRecent = !showRecent } }
             if (showRecent) items(recents, key = { "recent_${it.id}" }) { e ->
-                FoodRow(
-                    name = e.name,
+                FoodCard(
+                    name = entryName(e),
+                    brand = e.brand,
                     imageUrl = e.imageUrl,
-                    subtitle = (if (e.manual) "" else "${fmt(e.grams)} g · ") + "${e.totals.kcal.roundToInt()} kcal",
+                    per100 = e.per100.takeUnless { e.manual },
+                    n = e.totals,
+                    amount = if (e.manual) "" else "${fmt(e.grams)} g",
                     onClick = { vm.readd(e) },
-                    trailing = { Text("+ ADD", style = MaterialTheme.typography.titleSmall, color = Lofi.Peach) },
+                    trailing = { Text("+", style = MaterialTheme.typography.headlineSmall, color = Lofi.Peach) },
                 )
             }
         }
@@ -432,11 +435,12 @@ fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
         if (meals.isNotEmpty()) {
             item { FoldHeader("CUSTOM MEALS", allMeals.size, showMeals || typing) { showMeals = !showMeals } }
             if (showMeals || typing) items(meals, key = { "meal_${it.id}" }) { m ->
-                FoodRow(
-                    name = "🍽 ${m.name}",
+                FoodCard(
+                    name = m.name,
+                    brand = null,
                     imageUrl = m.photo?.let { photoUri(it) } ?: m.items.firstNotNullOfOrNull { it.first.imageUrl },
-                    subtitle = "${m.items.size} items · ${m.totals.kcal.roundToInt()} kcal · " +
-                        m.items.joinToString(", ") { it.first.name }.take(60),
+                    n = m.totals,
+                    amount = "${m.items.size} items",
                     onClick = { vm.addSavedMeal(m) },
                     trailing = {
                         Column(horizontalAlignment = Alignment.End) {
@@ -451,12 +455,14 @@ fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
         if (vm.customFoods.isNotEmpty()) {
             item { FoldHeader("MY CUSTOM FOODS", vm.customFoods.size, showMine) { showMine = !showMine } }
             if (showMine) items(vm.customFoods, key = { "mine_${it.name}" }) { c ->
-                FoodRow(
-                    name = c.displayName,
+                val serving = c.portions.firstOrNull()
+                FoodCard(
+                    name = c.name,
+                    brand = c.brand,
                     imageUrl = c.imageUrl,
                     per100 = c.per100,
-                    subtitle = c.portions.firstOrNull()?.let { p -> "${p.label} (${fmt(p.grams)} g) · ${c.per100.forGrams(p.grams).kcal.roundToInt()} kcal" }
-                        ?: "${c.per100.kcal.roundToInt()} kcal / 100 g",
+                    n = c.per100.forGrams(serving?.grams ?: 100.0),
+                    amount = serving?.label ?: "per 100 g",
                     onClick = { vm.pickCustom(c) },
                     trailing = {
                         Column(horizontalAlignment = Alignment.End) {
@@ -544,29 +550,23 @@ fun FoodRow(
 @Composable
 private fun SearchResultRow(c: FoodCandidate, isPick: Boolean = false, onClick: () -> Unit) {
     val branded = c.source.endsWith("Branded") || c.source == "Open Food Facts"
-    FoodRow(
+    FoodCard(
         name = c.name,
+        brand = c.brand,
         imageUrl = c.imageUrl,
         gtin = c.gtin,
         per100 = c.per100,
-        subtitle = (if (!c.brand.isNullOrBlank()) "${c.brand} · " else "") +
-            "P ${fmt(c.per100.protein)} · C ${fmt(c.per100.carbs)} · F ${fmt(c.per100.fat)} /100g",
+        n = c.per100,
+        amount = "per 100 g",
         onClick = onClick,
-        extra = {
+        tag = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (isPick) Text("♥ YOUR PICK", style = MaterialTheme.typography.labelSmall, color = Lofi.Pink)
-                if (c.source == CUSTOM_SOURCE) Text("✎ YOUR CUSTOM FOOD", style = MaterialTheme.typography.labelSmall, color = Lofi.Peach)
-                else Text(
-                    if (branded) "★ BRAND PRODUCT" else "◆ GENERIC FOOD",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (branded) Lofi.Lavender else Lofi.Mint,
-                )
-            }
-        },
-        trailing = {
-            Column(horizontalAlignment = Alignment.End) {
-                Text("${c.per100.kcal.roundToInt()}", style = MaterialTheme.typography.titleMedium, color = Lofi.Peach)
-                Text("kcal/100g", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
+                if (isPick) Text("♥ PICK", style = MaterialTheme.typography.labelSmall, color = Lofi.Pink)
+                when {
+                    c.source == CUSTOM_SOURCE -> Text("✎ CUSTOM", style = MaterialTheme.typography.labelSmall, color = Lofi.Peach)
+                    !branded -> Text("◆ GENERIC", style = MaterialTheme.typography.labelSmall, color = Lofi.Mint)
+                    c.brand.isNullOrBlank() -> Text("★ BRAND", style = MaterialTheme.typography.labelSmall, color = Lofi.Lavender)
+                }
             }
         },
     )
