@@ -44,6 +44,7 @@ fun GalleyMeals(vm: MainViewModel, onAdd: () -> Unit) {
     val targets = vm.targets
     var editing by remember { mutableStateOf<FoodEntry?>(null) }
     var expanded by remember { mutableStateOf(setOf<Long>()) }
+    var saving by remember { mutableStateOf<Meal?>(null) }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -56,6 +57,9 @@ fun GalleyMeals(vm: MainViewModel, onAdd: () -> Unit) {
             item(key = "header_${meal.name}") {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(meal.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    if (list.isNotEmpty()) {
+                        TextButton(onClick = { saving = meal }) { Text("★ Save meal", style = MaterialTheme.typography.labelMedium, color = Lofi.Lavender) }
+                    }
                     Text("${vm.sum(list).kcal.roundToInt()} kcal", style = MaterialTheme.typography.labelLarge, color = Lofi.Peach)
                     IconButton(onClick = { vm.meal = meal; onAdd() }) {
                         Sprite(Sprites.PLUS, Modifier.size(14.dp), tint = Lofi.Peach)
@@ -130,6 +134,17 @@ fun GalleyMeals(vm: MainViewModel, onAdd: () -> Unit) {
         }
     }
 
+    saving?.let { meal ->
+        val list = entries.filter { it.meal == meal }
+        SaveMealDialog(
+            meal = meal,
+            foods = list,
+            startName = list.firstNotNullOfOrNull { it.groupName } ?: meal.label,
+            onDismiss = { saving = null },
+            onSave = { name -> vm.saveMealFrom(name, list); saving = null },
+        )
+    }
+
     editing?.let { e ->
         EditEntryDialog(
             entry = e,
@@ -138,6 +153,43 @@ fun GalleyMeals(vm: MainViewModel, onAdd: () -> Unit) {
             onDelete = { vm.deleteEntry(e.id); editing = null },
         )
     }
+}
+
+/** Name what you ate for one meal and keep it as a custom meal (Galley › Add, one tap next time). */
+@Composable
+private fun SaveMealDialog(meal: Meal, foods: List<FoodEntry>, startName: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(startName) }
+    val n = foods.fold(Nutrients.ZERO) { a, e -> a + e.totals }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Lofi.Panel,
+        title = { Text("Save ${meal.label.lowercase()} as a custom meal") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Meal name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    textStyle = MaterialTheme.typography.bodyLarge)
+                foods.forEach { e ->
+                    Row {
+                        Text(e.name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(if (e.manual) "custom" else "${fmt(e.grams)} g", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("${n.kcal.roundToInt()} kcal", style = MaterialTheme.typography.labelLarge, color = Lofi.Peach)
+                    Text("P ${n.protein.roundToInt()}", style = MaterialTheme.typography.labelLarge, color = Lofi.Pink)
+                    Text("C ${n.carbs.roundToInt()}", style = MaterialTheme.typography.labelLarge, color = Lofi.Butter)
+                    Text("F ${n.fat.roundToInt()}", style = MaterialTheme.typography.labelLarge, color = Lofi.Mint)
+                }
+                Text("It'll show under Custom meals on the Add tab. Same name = replaces that meal.",
+                    style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = { onSave(name) }) { Text("Save", color = if (name.isNotBlank()) Lofi.Peach else Lofi.Muted) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Lofi.Muted) } },
+    )
 }
 
 @Composable

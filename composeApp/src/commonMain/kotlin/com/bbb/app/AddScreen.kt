@@ -83,6 +83,12 @@ fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
     var text by rememberSaveable { mutableStateOf("") }
     var barcode by rememberSaveable { mutableStateOf("") }
     var showQuick by remember { mutableStateOf(false) }
+    // custom food dialog: a new one (with a starting name) or one being edited
+    var customNew by remember { mutableStateOf<String?>(null) }
+    var customEdit by remember { mutableStateOf<FoodCandidate?>(null) }
+    var showRecent by rememberSaveable { mutableStateOf(true) }
+    var showMeals by rememberSaveable { mutableStateOf(true) }
+    var showMine by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var searchedText by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
@@ -239,7 +245,10 @@ fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
             }
             if (results.isEmpty() && !vm.searching) {
                 item {
-                    Text("Try fewer or different words, scan the barcode, or use Quick add.", style = MaterialTheme.typography.bodySmall)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Try fewer or different words, scan the barcode, or make it yourself from the label.", style = MaterialTheme.typography.bodySmall)
+                        PixelButton("+ Make “$searched” a custom food", onClick = { customNew = searched }, color = Lofi.Peach, outlined = true, modifier = Modifier.fillMaxWidth())
+                    }
                 }
             }
             itemsIndexed(results, key = { i, c -> "search_${i}_${c.fdcId}" }) { _, c ->
@@ -388,15 +397,38 @@ fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
         }
 
         item {
-            PixelButton("Quick add (type it yourself)", onClick = { showQuick = true }, modifier = Modifier.fillMaxWidth(), outlined = true)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PixelButton("+ Custom food", onClick = { customNew = query.trim() }, color = Lofi.Peach, modifier = Modifier.weight(1f))
+                    PixelButton("Quick add", onClick = { showQuick = true }, modifier = Modifier.weight(1f), outlined = true)
+                }
+                Text(
+                    "Can't find it? Custom food saves it from the label so you can search it next time. Quick add logs numbers once.",
+                    style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
+                )
+            }
         }
 
-        // saved meals: typing filters them; otherwise the most used show
-        val meals = vm.savedMeals.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
-            .sortedByDescending { it.lastUsed }.take(if (typing) 3 else 8)
+        val recents = vm.recentFoods()
+        if (recents.isNotEmpty()) {
+            item { FoldHeader("RECENT", recents.size, showRecent) { showRecent = !showRecent } }
+            if (showRecent) items(recents, key = { "recent_${it.id}" }) { e ->
+                FoodRow(
+                    name = e.name,
+                    imageUrl = e.imageUrl,
+                    subtitle = (if (e.manual) "" else "${fmt(e.grams)} g · ") + "${e.totals.kcal.roundToInt()} kcal",
+                    onClick = { vm.readd(e) },
+                    trailing = { Text("+ ADD", style = MaterialTheme.typography.titleSmall, color = Lofi.Peach) },
+                )
+            }
+        }
+
+        // custom meals: typing filters them; otherwise the most recently used show
+        val allMeals = vm.savedMeals.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+        val meals = allMeals.sortedByDescending { it.lastUsed }.take(if (typing) 3 else 20)
         if (meals.isNotEmpty()) {
-            item { Text("▸ MY MEALS", style = MaterialTheme.typography.titleMedium, color = Lofi.Muted) }
-            items(meals, key = { "meal_${it.id}" }) { m ->
+            item { FoldHeader("CUSTOM MEALS", allMeals.size, showMeals || typing) { showMeals = !showMeals } }
+            if (showMeals || typing) items(meals, key = { "meal_${it.id}" }) { m ->
                 FoodRow(
                     name = "🍽 ${m.name}",
                     imageUrl = m.photo?.let { photoUri(it) } ?: m.items.firstNotNullOfOrNull { it.first.imageUrl },
@@ -413,19 +445,44 @@ fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
             }
         }
 
-        val recents = vm.recentFoods()
-        if (recents.isNotEmpty()) {
-            item { Text("▸ RECENT", style = MaterialTheme.typography.titleMedium, color = Lofi.Muted) }
-            items(recents, key = { "recent_${it.id}" }) { e ->
+        if (vm.customFoods.isNotEmpty()) {
+            item { FoldHeader("MY CUSTOM FOODS", vm.customFoods.size, showMine) { showMine = !showMine } }
+            if (showMine) items(vm.customFoods, key = { "mine_${it.name}" }) { c ->
                 FoodRow(
-                    name = e.name,
-                    imageUrl = e.imageUrl,
-                    subtitle = (if (e.manual) "" else "${fmt(e.grams)} g · ") + "${e.totals.kcal.roundToInt()} kcal",
-                    onClick = { vm.readd(e) },
-                    trailing = { Text("+ ADD", style = MaterialTheme.typography.titleSmall, color = Lofi.Peach) },
+                    name = c.displayName,
+                    imageUrl = c.imageUrl,
+                    per100 = c.per100,
+                    subtitle = c.portions.firstOrNull()?.let { p -> "${p.label} (${fmt(p.grams)} g) · ${c.per100.forGrams(p.grams).kcal.roundToInt()} kcal" }
+                        ?: "${c.per100.kcal.roundToInt()} kcal / 100 g",
+                    onClick = { vm.pickCustom(c) },
+                    trailing = {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("+ ADD", style = MaterialTheme.typography.titleSmall, color = Lofi.Peach)
+                            TextButton(onClick = { customEdit = c }) { Text("✎ edit", style = MaterialTheme.typography.labelMedium, color = Lofi.Lavender) }
+                        }
+                    },
                 )
             }
         }
+    }
+
+    if (customNew != null || customEdit != null) {
+        val old = customEdit
+        CustomFoodDialog(
+            initial = old,
+            startName = customNew.orEmpty(),
+            onDismiss = { customNew = null; customEdit = null },
+            onSave = { c, addNow ->
+                vm.saveCustomFood(c, replacing = old)
+                customNew = null; customEdit = null
+                if (addNow) {
+                    vm.pickCustom(c)
+                } else {
+                    vm.message = "Saved ${c.name} to your custom foods"
+                }
+            },
+            onDelete = old?.let { { vm.deleteCustomFood(it); customEdit = null } },
+        )
     }
 
     editingMeal?.let { m ->
@@ -495,7 +552,8 @@ private fun SearchResultRow(c: FoodCandidate, isPick: Boolean = false, onClick: 
         extra = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (isPick) Text("♥ YOUR PICK", style = MaterialTheme.typography.labelSmall, color = Lofi.Pink)
-                Text(
+                if (c.source == CUSTOM_SOURCE) Text("✎ YOUR CUSTOM FOOD", style = MaterialTheme.typography.labelSmall, color = Lofi.Peach)
+                else Text(
                     if (branded) "★ BRAND PRODUCT" else "◆ GENERIC FOOD",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (branded) Lofi.Lavender else Lofi.Mint,
@@ -871,6 +929,102 @@ fun PortionDialog(
             ) { Text("Add to ${meal.label}") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** "▾ RECENT (12)": a section title that folds its list away. */
+@Composable
+private fun FoldHeader(title: String, count: Int, open: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onToggle).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("${if (open) "▾" else "▸"} $title", style = MaterialTheme.typography.titleMedium, color = Lofi.Muted, modifier = Modifier.weight(1f))
+        Text(if (open) "$count · hide" else "$count · show", style = MaterialTheme.typography.labelMedium, color = Lofi.Lavender)
+    }
+}
+
+/**
+ * Make (or edit) a food from its package label: the numbers are for one serving, saved per 100 g
+ * with the serving as its first portion, so it shows up in search next time.
+ */
+@Composable
+private fun CustomFoodDialog(
+    initial: FoodCandidate?,
+    startName: String,
+    onDismiss: () -> Unit,
+    onSave: (FoodCandidate, Boolean) -> Unit,
+    onDelete: (() -> Unit)?,
+) {
+    val p0 = initial?.portions?.firstOrNull()
+    val n0 = initial?.let { c -> c.per100.forGrams(p0?.grams ?: 100.0) }
+    var name by remember { mutableStateOf(initial?.name ?: startName) }
+    var brand by remember { mutableStateOf(initial?.brand.orEmpty()) }
+    var serving by remember { mutableStateOf(p0?.label ?: "1 serving") }
+    var grams by remember { mutableStateOf(fmt(p0?.grams ?: 100.0)) }
+    var kcal by remember { mutableStateOf(n0?.let { fmt(it.kcal) }.orEmpty()) }
+    var protein by remember { mutableStateOf(n0?.let { fmt(it.protein) }.orEmpty()) }
+    var carbs by remember { mutableStateOf(n0?.let { fmt(it.carbs) }.orEmpty()) }
+    var fat by remember { mutableStateOf(n0?.let { fmt(it.fat) }.orEmpty()) }
+    val g = grams.num()?.takeIf { it > 0 }
+    val k = kcal.num()?.takeIf { it >= 0 }
+    val ok = name.isNotBlank() && g != null && k != null
+    fun build(): FoodCandidate {
+        val f = 100.0 / g!!
+        val label = serving.trim().ifBlank { "1 serving" }
+        val amount = label.substringBefore(' ').num()?.takeIf { it > 0 } ?: 1.0
+        return FoodCandidate(
+            name = name.trim(), brand = brand.trim().ifBlank { null }, source = CUSTOM_SOURCE,
+            per100 = Nutrients(k!! * f, (protein.num() ?: 0.0) * f, (carbs.num() ?: 0.0) * f, (fat.num() ?: 0.0) * f),
+            portions = listOf(Portion(label, g, amount)),
+            imageUrl = initial?.imageUrl,
+        )
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Lofi.Panel,
+        title = { Text(if (initial == null) "New custom food" else "Edit custom food") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(brand, { brand = it }, label = { Text("Brand (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("ONE SERVING", style = MaterialTheme.typography.labelLarge, color = Lofi.Muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(serving, { serving = it }, label = { Text("Serving") }, singleLine = true, modifier = Modifier.weight(1.4f),
+                        placeholder = { Text("1 bar") })
+                    OutlinedTextField(grams, { grams = it }, label = { Text("Grams") }, singleLine = true, modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                }
+                Text("Numbers for that serving, from the label:", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                MacroField("Calories (kcal)", kcal, Lofi.Peach) { kcal = it }
+                MacroField("Protein (g)", protein, Lofi.Pink) { protein = it }
+                MacroField("Carbs (g)", carbs, Lofi.Butter) { carbs = it }
+                MacroField("Fat (g)", fat, Lofi.Mint) { fat = it }
+                if (ok) build().per100.sanityWarning()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Lofi.Red) }
+                if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete this food", color = Lofi.Red) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ok, onClick = { onSave(build(), true) }) { Text("Save & add", color = if (ok) Lofi.Peach else Lofi.Muted) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDismiss) { Text("Cancel", color = Lofi.Muted) }
+                TextButton(enabled = ok, onClick = { onSave(build(), false) }) { Text("Save", color = if (ok) Lofi.Lavender else Lofi.Muted) }
+            }
+        },
+    )
+}
+
+/** A number field whose label is in its macro's colour. */
+@Composable
+private fun MacroField(label: String, value: String, color: androidx.compose.ui.graphics.Color, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange,
+        label = { Text(label, color = color) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 

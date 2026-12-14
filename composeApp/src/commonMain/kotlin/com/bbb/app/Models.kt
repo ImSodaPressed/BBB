@@ -136,6 +136,9 @@ data class Profile(
 
 const val LB_PER_KG = 2.20462
 
+/** [FoodCandidate.source] of foods you made yourself. */
+const val CUSTOM_SOURCE = "Custom food"
+
 fun fmt(d: Double): String =
     if (abs(d - d.roundToInt()) < 0.05) d.roundToInt().toString()
     else fmtDec(d, 1)

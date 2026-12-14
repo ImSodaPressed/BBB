@@ -25,6 +25,9 @@ class Store {
     fun loadProfile() = load("profile", Profile.serializer(), Profile())
     fun saveProfile(p: Profile) = save("profile", Profile.serializer(), p)
 
+    fun loadCustomFoods() = load("customFoods", ListSerializer(FoodCandidate.serializer()), emptyList())
+    fun saveCustomFoods(list: List<FoodCandidate>) = save("customFoods", ListSerializer(FoodCandidate.serializer()), list)
+
     fun loadMeals() = load("meals", ListSerializer(SavedMeal.serializer()), emptyList())
     fun saveMeals(list: List<SavedMeal>) = save("meals", ListSerializer(SavedMeal.serializer()), list)
 

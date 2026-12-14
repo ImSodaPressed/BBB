@@ -122,6 +122,52 @@ class MainViewModel {
         store.saveMeals(savedMeals)
     }
 
+    /** Galley › Meals: save what was eaten for one meal as a custom meal (manual entries keep their totals). */
+    fun saveMealFrom(name: String, from: List<FoodEntry>) {
+        val items = from.map { e ->
+            if (e.manual) FoodCandidate(e.name, null, e.source, e.per100, imageUrl = e.imageUrl) to 100.0
+            else FoodCandidate(e.name, null, e.source, e.per100, imageUrl = e.imageUrl, extra = e.extra) to e.grams
+        }
+        if (items.isEmpty() || name.isBlank()) return
+        val now = nowMillis()
+        val existing = savedMeals.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
+        val meal = SavedMeal(existing?.id ?: now, name.trim(), items, now, existing?.count ?: 0, from.firstNotNullOfOrNull { it.groupPhoto } ?: existing?.photo)
+        savedMeals = (listOf(meal) + savedMeals.filter { it.id != meal.id }).take(100)
+        store.saveMeals(savedMeals)
+        message = "Saved ${meal.name} to custom meals"
+    }
+
+    // ------------------------------------------------------------ custom foods
+
+    /** Foods you made yourself (from a label). Stored per 100 g with your serving as the first portion. */
+    var customFoods by mutableStateOf(store.loadCustomFoods())
+        private set
+
+    /** Adds or replaces (same name) a custom food. */
+    fun saveCustomFood(c: FoodCandidate, replacing: FoodCandidate? = null) {
+        customFoods = listOf(c) + customFoods.filter { it != replacing && !it.name.equals(c.name, ignoreCase = true) }
+        store.saveCustomFoods(customFoods)
+    }
+
+    fun deleteCustomFood(c: FoodCandidate) {
+        customFoods = customFoods.filter { it != c }
+        store.saveCustomFoods(customFoods)
+    }
+
+    /** Opens the amount screen for a custom food, starting at its serving. */
+    fun pickCustom(c: FoodCandidate) {
+        pickQuery = null
+        pendingGrams = c.portions.firstOrNull()?.grams ?: 100.0
+        pending = c.copy(portions = c.portions + Portion("100 g", 100.0))
+    }
+
+    /** Custom foods whose name or brand has every word typed. */
+    private fun customMatches(typed: String): List<FoodCandidate> {
+        val words = typed.lowercase().split(' ', ',').filter { it.length >= 2 }
+        if (words.isEmpty()) return emptyList()
+        return customFoods.filter { c -> val t = "${c.name} ${c.brand.orEmpty()}".lowercase(); words.all { it in t } }
+    }
+
     fun addSavedMeal(m: SavedMeal) {
         val gid = nextId()
         var id = gid
@@ -373,7 +419,7 @@ class MainViewModel {
             }
             // the food itself before things made with it ("banana" → bananas before banana chips)
             val fromIndex = SearchRank.byFit(hits?.usedQuery ?: typed, hits?.items ?: emptyList(), spell)
-            liveResults = Picks.boost(fromIndex, picks, typed).take(30)
+            liveResults = (customMatches(typed) + Picks.boost(fromIndex, picks, typed)).take(30)
             liveMatched = if (hits != null && !hits.exact && hits.items.isNotEmpty()) hits.usedQuery else null
             liveFor = typed
         }
@@ -403,7 +449,7 @@ class MainViewModel {
             val local = withContext(IO) { index?.search(q, spell)?.items ?: emptyList() }
             fun publish() {
                 val branded = SearchRank.byFit(q, SearchRank.rankBranded(q, local + off + usdaBranded, limit = 40), spell)
-                searchResults = Picks.boost(SearchRank.merge(q, SearchRank.byFit(q, generic, spell), branded), picks, query)
+                searchResults = customMatches(query) + Picks.boost(SearchRank.merge(q, SearchRank.byFit(q, generic, spell), branded), picks, query)
             }
             publish()
             try {
@@ -456,6 +502,11 @@ class MainViewModel {
     /** Loads serving sizes for a search result, then opens the portion dialog. */
     fun pickResult(c: FoodCandidate, typed: String? = null) {
         pickQuery = typed ?: correctedFrom ?: searchedFor
+        if (c.source == CUSTOM_SOURCE) {
+            pendingGrams = c.portions.firstOrNull()?.grams ?: 100.0
+            pending = c.copy(portions = c.portions + Portion("100 g", 100.0))
+            return
+        }
         viewModelScope.launch {
             busy = "Loading serving sizes…"
             try {
@@ -635,7 +686,7 @@ class MainViewModel {
     suspend fun quickSearch(text: String): List<FoodCandidate> {
         if (text.trim().length < 2) return emptyList()
         val hits = withContext(IO) { runCatching { index?.search(text, spell) }.getOrNull() }
-        return Picks.boost(SearchRank.byFit(hits?.usedQuery ?: text, hits?.items.orEmpty(), spell), picks, text)
+        return customMatches(text) + Picks.boost(SearchRank.byFit(hits?.usedQuery ?: text, hits?.items.orEmpty(), spell), picks, text)
     }
 
     /** The user picked a product in the chooser that wasn't in the original list. */
