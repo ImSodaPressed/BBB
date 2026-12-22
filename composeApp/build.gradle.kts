@@ -50,6 +50,8 @@ kotlin {
             implementation("com.squareup.okhttp3:okhttp:4.12.0")
             // Google code scanner: camera barcode scanning UI, no camera permission needed
             implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+            // reads nutrition labels from photos, on the phone (Latin text model bundled in the app)
+            implementation("com.google.mlkit:text-recognition:16.0.1")
         }
         iosMain.dependencies {
             implementation("io.ktor:ktor-client-darwin:3.2.3")

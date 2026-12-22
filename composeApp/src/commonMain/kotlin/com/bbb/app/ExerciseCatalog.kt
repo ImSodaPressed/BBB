@@ -1,6 +1,7 @@
 package com.bbb.app
 
 import com.bbb.app.Muscle.ABS
+import com.bbb.app.Muscle.ADDUCTORS
 import com.bbb.app.Muscle.BICEPS
 import com.bbb.app.Muscle.CALVES
 import com.bbb.app.Muscle.CHEST
@@ -169,6 +170,17 @@ object ExerciseCatalog {
             "Upper back on a bench, bar across your hips.", "Drive your hips up until your body is flat from knees to shoulders, squeeze."),
         x("Cable Kickback", "Legs", CB, Equip.CABLE, "KICKBACK_LEG", m(GLUTES), m(HAMSTRINGS),
             "Ankle strap on, hold the machine, slight forward lean.", "Kick your leg straight back, squeeze your glute, return slowly."),
+        // hip abductors (outer hip = glute medius / minimus) and adductors (inner thigh)
+        x("Hip Abduction Machine", "Legs", W, Equip.MACHINE, "HIP_ABDUCT", m(GLUTES), none,
+            "Sit tall with your back on the pad, pads on the outside of your knees.", "Push your knees apart as far as you can, pause, bring them back slowly."),
+        x("Hip Adduction Machine", "Legs", W, Equip.MACHINE, "HIP_ADDUCT", m(ADDUCTORS), none,
+            "Sit tall, pads on the inside of your knees, start with your legs apart.", "Squeeze your knees together, pause, let them open slowly to a comfortable stretch."),
+        x("Cable Hip Abduction", "Legs", CB, Equip.CABLE, "CABLE_ABDUCT", m(GLUTES), none,
+            "Low pulley, ankle strap on the leg farthest from the machine, hold on for balance.", "Lift the leg out to the side without leaning, lower slowly."),
+        x("Cable Hip Adduction", "Legs", CB, Equip.CABLE, "CABLE_ADDUCT", m(ADDUCTORS), none,
+            "Low pulley, ankle strap on the leg nearest the machine, start with that leg out to the side.", "Sweep the leg in and just past your standing foot, return slowly."),
+        x("Copenhagen Plank", "Legs", C, Equip.NONE, "COPENHAGEN", m(ADDUCTORS), m(ABS),
+            "Side plank on your forearm, top foot (or knee, for an easier version) on a bench, bottom leg under it.", "Lift your hips into a straight line and hold; squeeze with the inner thigh of the top leg."),
         x("Calf Raise", "Legs", W, Equip.MACHINE, "CALF", m(CALVES), none,
             "Balls of your feet on the edge of a step.", "Rise as high as you can, pause, lower your heels below the step."),
         x("Seated Calf Raise", "Legs", W, Equip.MACHINE, "CALF", m(CALVES), none,
@@ -191,6 +203,10 @@ object ExerciseCatalog {
             "Lie on your back, knees bent, feet flat.", "Squeeze your glutes and lift your hips until your body is straight, lower."),
         x("Single-Leg Glute Bridge", "Legs", C, Equip.NONE, "BRIDGE", m(GLUTES), m(HAMSTRINGS, ABS),
             "One foot flat, the other leg straight up.", "Drive up through the planted heel, keep your hips level."),
+        x("Lateral Band Walk", "Legs", C, Equip.NONE, "BAND_WALK", m(GLUTES), m(QUADS),
+            "Mini band just above your knees, feet hip width, quarter squat.", "Step sideways, then bring the other foot only part way so the band stays tight. Walk both ways."),
+        x("Side-Lying Leg Raise", "Legs", C, Equip.NONE, "SIDE_LEG_RAISE", m(GLUTES), none,
+            "Lie on your side, head on your arm, legs straight and stacked.", "Lift the top leg about 45° with your toes pointing forward, lower slowly."),
         x("Wall Sit", "Legs", C, Equip.NONE, "WALL_SIT", m(QUADS), m(GLUTES),
             "Back flat against a wall.", "Slide down until your thighs are level and hold."),
         x("Single-Leg Calf Raise", "Legs", C, Equip.NONE, "CALF", m(CALVES), none,

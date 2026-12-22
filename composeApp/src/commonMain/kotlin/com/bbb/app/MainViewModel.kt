@@ -356,7 +356,11 @@ class MainViewModel {
         // remove meal photos nothing uses any more (retaken or never added)
         viewModelScope.launch(IO) {
             runCatching {
-                cleanUpPhotos((entries.mapNotNull { it.groupPhoto } + savedMeals.mapNotNull { it.photo }).toSet())
+                // keep meal photos and food photos (custom foods, and entries/meals made from them)
+                val foodPhotos = (entries.mapNotNull { it.imageUrl } + customFoods.mapNotNull { it.imageUrl } +
+                    savedMeals.flatMap { m -> m.items.mapNotNull { it.first.imageUrl } })
+                    .filter { it.startsWith("file:") }.map { it.removePrefix("file://").removePrefix("file:") }
+                cleanUpPhotos((entries.mapNotNull { it.groupPhoto } + savedMeals.mapNotNull { it.photo } + foodPhotos).toSet())
             }
         }
         viewModelScope.launch {

@@ -66,6 +66,9 @@ interface DeviceActions {
     /** Takes a meal photo with the camera; [onPath] gets the saved (already shrunk) JPEG's path. */
     fun takePhoto(onPath: (String) -> Unit, onError: (String) -> Unit)
 
+    /** Reads the text in a photo on the phone itself (no internet): ML Kit on Android, Vision on iPhone. */
+    fun readText(path: String, onLines: (List<TextLine>) -> Unit, onError: (String) -> Unit)
+
     /** Shown in an overlay while a one-phrase listen runs in the app (iPhone); null when not listening. */
     val listeningPrompt: String?
 }

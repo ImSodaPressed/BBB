@@ -21,6 +21,9 @@ import androidx.core.content.ContextCompat
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -123,6 +126,24 @@ actual fun rememberDeviceActions(): DeviceActions {
             }
 
             override fun stopListening() = listener.stop()
+
+            override fun readText(path: String, onLines: (List<TextLine>) -> Unit, onError: (String) -> Unit) {
+                val image = try {
+                    InputImage.fromFilePath(ctx, android.net.Uri.fromFile(File(path)))
+                } catch (e: Exception) {
+                    onError("Couldn't open the photo."); return
+                }
+                TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(image)
+                    .addOnSuccessListener { text ->
+                        onLines(text.textBlocks.flatMap { b ->
+                            b.lines.map { l ->
+                                val r = l.boundingBox
+                                TextLine(l.text, (r?.left ?: 0).toFloat(), (r?.top ?: 0).toFloat(), (r?.height() ?: 0).toFloat())
+                            }
+                        })
+                    }
+                    .addOnFailureListener { e -> onError(e.message ?: "Couldn't read the photo.") }
+            }
 
             override fun takePhoto(onPath: (String) -> Unit, onError: (String) -> Unit) {
                 pending.photoOk = onPath

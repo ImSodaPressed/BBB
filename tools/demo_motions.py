@@ -343,6 +343,44 @@ front('SIDE_PLANK', [F((.0, -.2), 105, upper=-2, fore=-20, zf=75, upper2=178, fo
                      F((.0, -.212), 106, upper=-2, fore=-20, zf=75, upper2=178, fore2=176, thigh=-74, shin=-74, thigh2=74, shin2=74, beats=1.5, rest=.6)],
       [FLOOR], hold=True)
 
+# ============================================================== hip abduction / adduction (inner / outer thigh)
+# Seated hip abduction / adduction machine: back on the pad, knees bent ~90° with shins on the pads; the
+# knees press apart (abduction, glute medius) or squeeze together (adduction, inner thigh) in an arc.
+SEAT_HIP = [FLOOR, rect(-.13, -.88, .13, -.26, 'pad'), rect(-.20, -.30, .20, -.25, 'pad'), rect(-.02, -.25, .02, 0)]
+HIP_ARMS = dict(upper=14, fore=4)
+KNEES_IN = dict(thigh=-3, zt=80, shin=0, **HIP_ARMS)
+KNEES_OUT = dict(thigh=86, zt=45, shin=2, **HIP_ARMS)
+front('HIP_ABDUCT', [F((0, -.30), rest=.15, **KNEES_IN), F((0, -.30), beats=1.1, rest=.3, **KNEES_OUT)], SEAT_HIP)
+front('HIP_ADDUCT', [F((0, -.30), rest=.15, **KNEES_OUT), F((0, -.30), beats=1.1, rest=.3, **KNEES_IN)], SEAT_HIP)
+# Standing cable hip abduction: ankle strap on the far-side leg, stand tall holding the frame, lift the leg
+# out to the side ~30-40° without leaning, lower slowly. Cable crosses in front from the low pulley on the other side.
+CAB_STAND = dict(upper=8, fore=4, upper2=28, fore2=20)
+front('CABLE_ABDUCT', [F((0, FY), 181, thigh=2, shin=0, thigh2=3, shin2=0, rest=.15, **CAB_STAND),
+                       F((-.01, FY), 184, thigh=36, shin=36, thigh2=3, shin2=0, beats=1.0, rest=.3, **CAB_STAND)],
+      [FLOOR, pulley(-.46, -.03, 'ankle'), rect(-.52, -1.0, -.48, 0)])
+# Standing cable hip adduction: strap on the near leg, pulley low on the same side; start with the leg out,
+# sweep it across just past the standing leg, return slowly.
+CAB_STAND2 = dict(upper=8, fore=4, upper2=28, fore2=20)
+front('CABLE_ADDUCT', [F((0, FY), 181, thigh=30, shin=30, thigh2=3, shin2=0, rest=.15, **CAB_STAND2),
+                       F((0, FY), 179, thigh=-12, shin=-12, thigh2=3, shin2=0, beats=1.0, rest=.3, **CAB_STAND2)],
+      [FLOOR, pulley(.50, -.03, 'ankle'), rect(-.52, -1.0, -.48, 0)])
+# Lateral band walk: quarter squat, band above the knees; step out sideways, bring the other foot in
+# only part way so the band stays tight.
+WALK_ARMS = dict(upper=10, fore=-60, zu=20, zf=60)
+front('BAND_WALK', [F((0, FY + .05), 180, thigh=12, shin=-4, rest=.1, **WALK_ARMS),
+                    F((.04, FY + .055), 180, thigh=26, shin=16, thigh2=8, shin2=-2, beats=.8, rest=.1, **WALK_ARMS)], [FLOOR])
+# Side-lying leg raise: lie on your side, head on your arm, legs straight; lift the top leg ~35-45°
+# with the toes forward, lower slowly. Bottom leg stays on the floor.
+LY = -.075
+front('SIDE_LEG_RAISE', [F((-.14, LY), 270, upper=84, fore=84, upper2=150, fore2=-150, thigh=93, shin=93, thigh2=-93, shin2=-93, rest=.15),
+                         F((-.14, LY), 270, upper=84, fore=84, upper2=150, fore2=-150, thigh=131, shin=131, thigh2=-93, shin2=-93, beats=1.0, rest=.3)],
+      [FLOOR])
+# Copenhagen plank: side plank on the forearm with the top leg's inner foot/shin on a bench; the bottom leg
+# hangs under the bench (or lifts up to it). Inner thigh of the top leg holds the hips up.
+front('COPENHAGEN', [F((0, -.27), 103, upper=-2, fore=-20, zf=75, upper2=178, fore2=176, thigh=-70, shin=-55, thigh2=89, shin2=89, rest=.6),
+                     F((0, -.28), 104, upper=-2, fore=-20, zf=75, upper2=178, fore2=176, thigh=-71, shin=-56, thigh2=88, shin2=88, beats=1.5, rest=.6)],
+      [FLOOR, rect(-.64, -.31, -.38, -.27, 'pad'), rect(-.62, -.27, -.60, 0), rect(-.42, -.27, -.40, 0)], hold=True)
+
 if __name__ == '__main__':
     for n, m in M.items():
         bad = check(m['frames']) if m['view'] == 'side' else []

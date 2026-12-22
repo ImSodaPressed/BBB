@@ -1046,9 +1046,50 @@ private fun CustomFoodDialog(
     var protein by remember { mutableStateOf(n0?.let { fmt(it.protein) }.orEmpty()) }
     var carbs by remember { mutableStateOf(n0?.let { fmt(it.carbs) }.orEmpty()) }
     var fat by remember { mutableStateOf(n0?.let { fmt(it.fat) }.orEmpty()) }
+    var photo by remember { mutableStateOf(initial?.imageUrl) }
+    var scanNote by remember { mutableStateOf<String?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+    val device = LocalDevice.current
     val g = grams.num()?.takeIf { it > 0 }
     val k = kcal.num()?.takeIf { it >= 0 }
     val ok = name.isNotBlank() && g != null && k != null
+
+    // Photo of the Nutrition Facts panel → read on the phone → fill in what was found, leave the rest blank.
+    fun scanLabel() = device.takePhoto(
+        onPath = { path ->
+            scanning = true
+            scanNote = null
+            device.readText(
+                path,
+                onLines = { lines ->
+                    scanning = false
+                    val s = NutritionLabel.parse(lines)
+                    if (s.found == 0) {
+                        scanNote = "Couldn't find the numbers. Hold the phone straight over the Nutrition Facts panel, in good light, and try again."
+                    } else {
+                        when {
+                            s.servingGrams != null -> { grams = fmt(s.servingGrams); serving = s.servingLabel ?: "1 serving" }
+                            s.per100 -> { grams = "100"; serving = "100 g" }
+                        }
+                        s.kcal?.let { kcal = fmt(it) }
+                        s.protein?.let { protein = fmt(it) }
+                        s.carbs?.let { carbs = fmt(it) }
+                        s.fat?.let { fat = fmt(it) }
+                        val missing = listOfNotNull(
+                            "serving size".takeIf { s.servingGrams == null && !s.per100 }, "calories".takeIf { s.kcal == null },
+                            "protein".takeIf { s.protein == null }, "carbs".takeIf { s.carbs == null }, "fat".takeIf { s.fat == null },
+                        )
+                        scanNote = "Read from the label — check each number against the package before saving." +
+                            (if (s.per100) " This label gives values per 100 g." else "") +
+                            (if (s.servingInMl) " The serving is in mL, counted here as 1 mL = 1 g." else "") +
+                            (if (missing.isNotEmpty()) " Not found, type it in: ${missing.joinToString(", ")}." else "")
+                    }
+                },
+                onError = { scanning = false; scanNote = it },
+            )
+        },
+        onError = { scanNote = it },
+    )
     fun build(): FoodCandidate {
         val f = 100.0 / g!!
         val label = serving.trim().ifBlank { "1 serving" }
@@ -1057,7 +1098,7 @@ private fun CustomFoodDialog(
             name = name.trim(), brand = brand.trim().ifBlank { null }, source = CUSTOM_SOURCE,
             per100 = Nutrients(k!! * f, (protein.num() ?: 0.0) * f, (carbs.num() ?: 0.0) * f, (fat.num() ?: 0.0) * f),
             portions = listOf(Portion(label, g, amount)),
-            imageUrl = initial?.imageUrl,
+            imageUrl = photo,
         )
     }
     AlertDialog(
@@ -1066,6 +1107,17 @@ private fun CustomFoodDialog(
         title = { Text(if (initial == null) "New custom food" else "Edit custom food") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FoodThumb(name.ifBlank { "food" }, photo, size = 76.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PixelButton(if (scanning) "Reading label…" else "Scan nutrition label", enabled = !scanning,
+                            onClick = { scanLabel() }, color = Lofi.Peach, modifier = Modifier.fillMaxWidth())
+                        PixelButton(if (photo == null) "Take food photo" else "Retake food photo",
+                            onClick = { device.takePhoto(onPath = { photo = photoUri(it) }, onError = { scanNote = it }) },
+                            color = Lofi.Lavender, outlined = true, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                scanNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Lofi.Butter) }
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(brand, { brand = it }, label = { Text("Brand (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("ONE SERVING", style = MaterialTheme.typography.labelLarge, color = Lofi.Muted)

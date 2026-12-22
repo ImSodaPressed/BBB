@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
  * Astronauts, front and back (44 x 120). Upper-case letters are muscles, coloured by this week's sets;
  * lower-case letters are detail lines inside a muscle (pec split, six-pack, quad sweep) drawn a shade darker.
  *   C chest  S shoulders  U upper back/traps  L lats  W lower back  B biceps  T triceps  F forearms
- *   A abs  G glutes  Q quads  H hamstrings  V calves
+ *   A abs  G glutes  Q quads  I inner thighs (adductors)  H hamstrings  V calves
  *   k suit/helmet  r rings, belt and cuffs  e visor  y visor glint  d gold visor rim  m gloves  o boots  z soles
  * Drawn by tools/draw_astronaut.py; outlines and light/shadow edges are added when drawn.
  */
@@ -99,23 +99,23 @@ private val FRONT = listOf(
     "..kFFffFFk..krrrrrrrddddrrrrrrrk..kFFFfFFk..",
     "..kFFffFFk..kkkkkkkkkkkkkkkkkkkk...FFFfFFF..",
     "..kFFffFFk..kQQQQQQQQkkQQQQQQQQk...kFFfFFF..",
-    "..kFFfFFF...kQQQQQQQQQQQQQQQQQQk...kFFfFFF..",
-    "..FFFfFFk...kQQQQQQQQQQQQQQQQQQk...kFFfFFF..",
-    "..kFFfFFk...kQQQQQQQQQQQQQQQQQQk...kFFfFFF..",
-    "..rrrkkkk...kQqqQQQQQQkQQQQQQqQQ...kkkkrrrr.",
-    ".rrrrrrrr...kQQqQQQQQQkQQQQQQqQQ...rrrrrrrr.",
-    "...mmmmrr...kQQqQQQQQQkQQQQQqqQQ...rrmmmm...",
-    "..mmmmmm....kQQqQQQQQQkQQQQQqqQQ....mmmmmm..",
-    ".mmmmmmm....kQQqQQQQQQkQQQQQqqQQ....mmmmmmm.",
-    ".mmmmmmmm...kQQqQQQQQQkQQQQQqQQQ....mmmmmmm.",
-    ".mmmmmmmm...kQQqQQQQQQ.QQQQQqQQQ....mmmmmmm.",
-    ".mmmmmmm....QQQqQQQQQQ.QQQQQqQQQ....mmmmmmm.",
-    "..mmmmmm....QQQqqQQQQQ.QQQQQqQQQk...mmmmmm..",
-    "...mmmm.....QQQqqQQQQQ.QQQQQqQQQk....mmmmm..",
-    "............QQQQqQQQQQ.QQQQQqQQQk...........",
-    "............kQQQqQQQQk.QQQQqqQQQ............",
-    "............kQQQqQQQQk.QQQQqqQQk............",
-    "............kQQQqQQQQk.QQQQqqQQk............",
+    "..kFFfFFF...kQQQQQQQIIIIIQQQQQQk...kFFfFFF..",
+    "..FFFfFFk...kQQQQQQQIIIIIQQQQQQk...kFFfFFF..",
+    "..kFFfFFk...kQQQQQQQIIIIIQQQQQQk...kFFfFFF..",
+    "..rrrkkkk...kQqqQQQIIIkIIIQQQqQQ...kkkkrrrr.",
+    ".rrrrrrrr...kQQqQQQIIIkIIIQQQqQQ...rrrrrrrr.",
+    "...mmmmrr...kQQqQQQIIIkIIIQQqqQQ...rrmmmm...",
+    "..mmmmmm....kQQqQQQIIIkIIIQQqqQQ....mmmmmm..",
+    ".mmmmmmm....kQQqQQQIIIkIIIQQqqQQ....mmmmmmm.",
+    ".mmmmmmmm...kQQqQQQIIIkIIIQQqQQQ....mmmmmmm.",
+    ".mmmmmmmm...kQQqQQQQII.IIQQQqQQQ....mmmmmmm.",
+    ".mmmmmmm....QQQqQQQQII.IIQQQqQQQ....mmmmmmm.",
+    "..mmmmmm....QQQqqQQQII.IIQQQqQQQk...mmmmmm..",
+    "...mmmm.....QQQqqQQQII.IIQQQqQQQk....mmmmm..",
+    "............QQQQqQQQII.IIQQQqQQQk...........",
+    "............kQQQqQQQIk.IQQQqqQQQ............",
+    "............kQQQqQQQIk.IQQQqqQQk............",
+    "............kQQQqQQQIk.IQQQqqQQk............",
     "............kQQQqQQQQ..QQQQqQQQk............",
     "............kQQQqqQQQ..QQQqqQQQk............",
     "............kQQQQqQQQ..QQQqQQQQk............",
@@ -284,7 +284,7 @@ private val BACK = listOf(
 private val MUSCLE_OF = mapOf(
     'C' to Muscle.CHEST, 'S' to Muscle.SHOULDERS, 'U' to Muscle.UPPER_BACK, 'L' to Muscle.LATS,
     'W' to Muscle.LOWER_BACK, 'B' to Muscle.BICEPS, 'T' to Muscle.TRICEPS, 'F' to Muscle.FOREARMS,
-    'A' to Muscle.ABS, 'G' to Muscle.GLUTES, 'Q' to Muscle.QUADS, 'H' to Muscle.HAMSTRINGS, 'V' to Muscle.CALVES,
+    'A' to Muscle.ABS, 'G' to Muscle.GLUTES, 'Q' to Muscle.QUADS, 'I' to Muscle.ADDUCTORS, 'H' to Muscle.HAMSTRINGS, 'V' to Muscle.CALVES,
 )
 
 private val FIXED = mapOf(

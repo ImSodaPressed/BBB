@@ -2,6 +2,7 @@ import AVFoundation
 import ComposeApp
 import Speech
 import UIKit
+import Vision
 import VisionKit
 
 /// iPhone features the shared Kotlin app asks for (see MainViewController.kt → IosHooks).
@@ -43,6 +44,33 @@ final class Hooks: NSObject, IosHooks {
             }
             camera = c
             c.present(from: top)
+        }
+    }
+
+    /// Reads the text in a photo on the phone (Apple Vision, no internet). One line per piece of text:
+    /// "left\ttop\theight\ttext", 0–1 of the picture with the origin at the top left.
+    func readText(path: String, callback: IosResult) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let image = UIImage(contentsOfFile: path)?.cgImage else {
+                DispatchQueue.main.async { callback.failure(message: "Couldn't open the photo.") }
+                return
+            }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false   // keep numbers exactly as printed
+            do {
+                try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+            } catch {
+                DispatchQueue.main.async { callback.failure(message: "Couldn't read the photo.") }
+                return
+            }
+            let lines: [String] = (request.results ?? []).compactMap { obs in
+                guard let text = obs.topCandidates(1).first?.string else { return nil }
+                let b = obs.boundingBox
+                let top = 1 - b.origin.y - b.size.height
+                return "\(b.origin.x)\t\(top)\t\(b.size.height)\t\(text.replacingOccurrences(of: "\t", with: " "))"
+            }
+            DispatchQueue.main.async { callback.success(value: lines.joined(separator: "\n")) }
         }
     }
 }

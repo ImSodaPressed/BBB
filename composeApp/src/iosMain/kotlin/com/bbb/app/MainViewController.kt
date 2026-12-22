@@ -18,6 +18,8 @@ interface IosHooks {
     fun startListening(oneShot: Boolean, callback: IosSpeech)
     fun stopListening()
     fun takePhoto(callback: IosResult)
+    /** Text in the photo at [path], one line per row: "left\ttop\theight\ttext" (0–1, top-left origin). */
+    fun readText(path: String, callback: IosResult)
 }
 
 interface IosResult {
@@ -80,6 +82,17 @@ private class IosDeviceActions : DeviceActions {
 
     override fun stopListening() {
         IosBridge.hooks?.stopListening()
+    }
+
+    override fun readText(path: String, onLines: (List<TextLine>) -> Unit, onError: (String) -> Unit) {
+        hooks(onError)?.readText(path, object : IosResult {
+            override fun success(value: String) = onLines(value.lines().mapNotNull { row ->
+                val p = row.split('\t', limit = 4)
+                if (p.size < 4) null
+                else TextLine(p[3], p[0].toFloatOrNull() ?: 0f, p[1].toFloatOrNull() ?: 0f, p[2].toFloatOrNull() ?: 0f)
+            })
+            override fun failure(message: String) = onError(message)
+        })
     }
 
     override fun takePhoto(onPath: (String) -> Unit, onError: (String) -> Unit) {

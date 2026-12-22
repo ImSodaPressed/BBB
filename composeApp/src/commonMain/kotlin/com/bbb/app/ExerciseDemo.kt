@@ -124,7 +124,7 @@ private fun segmentWork(info: ExerciseInfo): Map<String, Char> {
         "torso" to setOf(Muscle.CHEST, Muscle.ABS, Muscle.LATS, Muscle.UPPER_BACK, Muscle.LOWER_BACK),
         "upper" to setOf(Muscle.SHOULDERS, Muscle.BICEPS, Muscle.TRICEPS),
         "fore" to setOf(Muscle.FOREARMS),
-        "thigh" to setOf(Muscle.QUADS, Muscle.HAMSTRINGS, Muscle.GLUTES),
+        "thigh" to setOf(Muscle.QUADS, Muscle.HAMSTRINGS, Muscle.GLUTES, Muscle.ADDUCTORS),
         "shin" to setOf(Muscle.CALVES),
     )
     return segs.mapNotNull { (seg, ms) ->

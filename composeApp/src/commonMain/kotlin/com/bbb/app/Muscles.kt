@@ -15,6 +15,7 @@ enum class Muscle(val label: String) {
     ABS("Abs & obliques"),
     GLUTES("Glutes"),
     QUADS("Quads"),
+    ADDUCTORS("Inner thighs (adductors)"),
     HAMSTRINGS("Hamstrings"),
     CALVES("Calves"),
 }
@@ -64,6 +65,8 @@ object MuscleMap {
         "leg curl" to w(Muscle.HAMSTRINGS),
         "hip thrust" to w(Muscle.GLUTES, helpers = h(Muscle.HAMSTRINGS)),
         "calf raise" to w(Muscle.CALVES),
+        "hip adduction" to w(Muscle.ADDUCTORS),
+        "hip abduction" to w(Muscle.GLUTES),
         // shoulders
         "overhead press" to w(Muscle.SHOULDERS, helpers = h(Muscle.TRICEPS, Muscle.UPPER_BACK)),
         "dumbbell shoulder press" to w(Muscle.SHOULDERS, helpers = h(Muscle.TRICEPS)),
@@ -92,6 +95,15 @@ object MuscleMap {
 
     /** Exercises typed in by hand: guess from the name ("Incline Cable Fly" → chest). */
     private val KEYWORDS: List<Pair<String, Work>> = listOf(
+        // hip abductors are the side glutes (glute medius / minimus); adductors are the inner thigh
+        "adduct" to w(Muscle.ADDUCTORS),
+        "copenhagen" to w(Muscle.ADDUCTORS, helpers = h(Muscle.ABS)),
+        "inner thigh" to w(Muscle.ADDUCTORS),
+        "abduct" to w(Muscle.GLUTES),
+        "band walk" to w(Muscle.GLUTES),
+        "lateral walk" to w(Muscle.GLUTES),
+        "clamshell" to w(Muscle.GLUTES),
+        "side-lying leg raise" to w(Muscle.GLUTES),
         "curl" to w(Muscle.BICEPS, helpers = h(Muscle.FOREARMS)),
         "tricep" to w(Muscle.TRICEPS),
         "skull" to w(Muscle.TRICEPS),
