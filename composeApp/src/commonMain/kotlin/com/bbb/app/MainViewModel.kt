@@ -149,6 +149,16 @@ class MainViewModel {
         store.saveCustomFoods(customFoods)
     }
 
+    /** The custom food being edited (shown over any screen). */
+    var editingCustom by mutableStateOf<FoodCandidate?>(null)
+
+    /** Opens the editor for a custom food, also from its amount screen (which shows a copy with "100 g" added). */
+    fun editCustomFood(c: FoodCandidate) {
+        val original = customFoods.firstOrNull { it.name.equals(c.name, ignoreCase = true) && it.brand == c.brand } ?: return
+        pending = null
+        editingCustom = original
+    }
+
     fun deleteCustomFood(c: FoodCandidate) {
         customFoods = customFoods.filter { it != c }
         store.saveCustomFoods(customFoods)

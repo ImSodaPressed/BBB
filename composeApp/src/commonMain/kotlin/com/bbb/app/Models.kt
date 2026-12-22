@@ -72,6 +72,8 @@ data class FoodCandidate(
     val imageUrl: String? = null,   // package photo (Open Food Facts)
     val gtin: String? = null,       // barcode of a USDA branded food, used to find its photo
     val extra: Map<String, Double> = emptyMap(),   // label vitamins/minerals etc. per 100 g (see Micros)
+    val servingAmount: Double? = null,   // custom foods: the serving as typed / printed, e.g. 240 …
+    val servingUnit: String? = null,     // … "g", "ml", "oz" or "fl oz" (grams are in portions[0])
 ) {
     val displayName: String get() = if (brand.isNullOrBlank()) name else "$name ($brand)"
 }

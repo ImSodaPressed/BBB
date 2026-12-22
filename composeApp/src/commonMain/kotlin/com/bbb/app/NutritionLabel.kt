@@ -12,13 +12,16 @@ data class TextLine(val text: String, val left: Float, val top: Float, val heigh
  */
 data class LabelScan(
     val servingLabel: String?,
-    val servingGrams: Double?,
+    val servingGrams: Double?,       // the serving in grams (mL counted 1:1, oz / fl oz converted exactly)
     val kcal: Double?,
     val protein: Double?,
     val carbs: Double?,
     val fat: Double?,
     val per100: Boolean,
     val servingInMl: Boolean = false,
+    val servingAmount: Double? = null,   // the serving as printed, e.g. 240 …
+    val servingUnit: String? = null,     // … in "g", "ml", "oz" or "fl oz"
+    val kcalFromKj: Boolean = false,     // the label only gave kJ; kcal = kJ / 4.184
 ) {
     val found: Int get() = listOfNotNull(servingGrams, kcal, protein, carbs, fat).size
 }
@@ -48,8 +51,14 @@ object NutritionLabel {
     private val NUM = "(\\d+(?:[.,]\\d+)?)"
     private val GRAMS = Regex("(<\\s*)?$NUM\\s*(mg|g)\\b")
     private val KCAL = Regex("$NUM\\s*kcal")
-    private val SERVING_GRAMS = Regex("\\(\\s*(?:about\\s*)?$NUM\\s*(g|ml)\\s*\\)")
-    private val BARE_GRAMS = Regex("^$NUM\\s*(g|ml)$")
+    private val KJ = Regex("$NUM\\s*kj")
+    /** "(55g)", "(240 mL)", "(about 28 g", "(8 fl oz)" — the metric/US weight or volume of the serving. */
+    private val PAREN_METRIC = Regex("\\(\\s*(?:about\\s*|approx\\.?\\s*)?$NUM\\s*(g|ml)\\b")
+    private val ANY_METRIC = Regex("(?<![\\d.])$NUM\\s*(g|ml)\\b")
+    private val US_UNIT = Regex("(?<![\\d.])$NUM\\s*(fl\\.?\\s*oz|oz)\\b")
+
+    /** Grams per unit: exact for oz (28.349523125 g) and fl oz (29.5735295625 mL); mL counted as 1 g. */
+    val UNIT_GRAMS = mapOf("g" to 1.0, "ml" to 1.0, "oz" to 28.349523125, "fl oz" to 29.5735295625)
 
     fun parseRows(raw: List<String>): LabelScan {
         // common camera slips inside numbers: "1O" → "10", "8 g" stays, "2,5" → "2.5" later
@@ -57,18 +66,33 @@ object NutritionLabel {
 
         // serving size
         var servingLabel: String? = null
-        var servingGrams: Double? = null
-        var inMl = false
+        var amount: Double? = null
+        var unit: String? = null
         rows.firstOrNull { it.contains("serving size") || it.contains("serv. size") || it.contains("serv size") }?.let { r ->
             val after = r.substringAfter("size").trim().trimStart(':', '.', ' ')
-            SERVING_GRAMS.find(after)?.let { m ->
-                servingGrams = num(m.groupValues[1]); inMl = m.groupValues[2] == "ml"
-                servingLabel = after.substring(0, m.range.first).trim().trim(',', ' ').ifBlank { null }
-            } ?: BARE_GRAMS.find(after.trim())?.let { m ->
-                servingGrams = num(m.groupValues[1]); inMl = m.groupValues[2] == "ml"; servingLabel = null
+            // metric in brackets wins ("1 cup (240ml)"), then any metric, then oz / fl oz ("8 fl oz")
+            val m = PAREN_METRIC.find(after) ?: ANY_METRIC.find(after)
+            val u = if (m == null) US_UNIT.find(after) else null
+            when {
+                m != null -> { amount = num(m.groupValues[1]); unit = m.groupValues[2] }
+                u != null -> { amount = num(u.groupValues[1]); unit = if (u.groupValues[2].startsWith("fl")) "fl oz" else "oz" }
             }
+            val cut = listOfNotNull(m?.range?.first, u?.range?.first, after.indexOf('(').takeIf { it >= 0 }).minOrNull() ?: after.length
+            servingLabel = after.substring(0, cut).trim().trim(',', ' ', '/').ifBlank { null }
+            // "8 fl oz" printed on its own: that is the household measure too
+            if (servingLabel == null && u != null) servingLabel = u.value.trim()
+            if (amount == null) servingLabel = after.substringBefore('(').trim().ifBlank { null }
         }
-        val per100 = servingGrams == null && rows.any { Regex("(per|pour|pro|je)\\s*100\\s*(g|ml)|^100\\s*(g|ml)\\b|\\b100\\s*g\\b").containsMatchIn(it) }
+        // EU tables: "per 100 g" / "per 100 ml"
+        val per100Match = if (amount == null) rows.firstNotNullOfOrNull { Regex("(?:per|pour|pro|je)\\s*100\\s*(g|ml)|^100\\s*(g|ml)\\b|\\b100\\s*(g|ml)\\b").find(it) } else null
+        val per100 = per100Match != null
+        if (per100Match != null) {
+            amount = 100.0
+            unit = per100Match.groupValues.drop(1).firstOrNull { it.isNotEmpty() } ?: "g"
+            servingLabel = "100 $unit"
+        }
+        val servingGrams = amount?.let { a -> unit?.let { a * UNIT_GRAMS.getValue(it) } }
+        val inMl = unit == "ml" || unit == "fl oz"
 
         // calories
         var kcal: Double? = null
@@ -85,12 +109,17 @@ object NutritionLabel {
             }
         }
 
+        // energy only in kJ: 1 kcal = 4.184 kJ
+        var fromKj = false
+        if (kcal == null) {
+            rows.firstNotNullOfOrNull { r -> KJ.find(r)?.let { num(it.groupValues[1]) } }?.let { kj -> kcal = kj / 4.184; fromKj = true }
+        }
+
         fun gramsIn(match: (String) -> Boolean, exclude: List<String> = emptyList()): Double? {
             for (r in rows) {
                 if (!match(r) || exclude.any { r.contains(it) }) continue
                 val m = GRAMS.find(r) ?: continue
-                if (m.groupValues[3] == "mg") continue
-                val v = num(m.groupValues[2]) ?: continue
+                val v = num(m.groupValues[2])?.let { if (m.groupValues[3] == "mg") it / 1000 else it } ?: continue
                 return if (m.groupValues[1].isNotBlank()) v / 2 else v   // "<1g": under 1 g, call it half
             }
             return null
@@ -101,7 +130,7 @@ object NutritionLabel {
             listOf("fiber", "fibre", "sugar"))
         val protein = gramsIn({ it.contains("protein") })
 
-        return LabelScan(servingLabel, servingGrams, kcal, protein, carbs, fat, per100, inMl)
+        return LabelScan(servingLabel, servingGrams, kcal, protein, carbs, fat, per100, inMl, amount, unit, fromKj)
     }
 
     private fun num(s: String): Double? = s.replace(',', '.').toDoubleOrNull()

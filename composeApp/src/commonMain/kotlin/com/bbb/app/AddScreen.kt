@@ -88,10 +88,9 @@ fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
     var showQuick by remember { mutableStateOf(false) }
     // custom food dialog: a new one (with a starting name) or one being edited
     var customNew by remember { mutableStateOf<String?>(null) }
-    var customEdit by remember { mutableStateOf<FoodCandidate?>(null) }
     var showRecent by rememberSaveable { mutableStateOf(true) }
     var showMeals by rememberSaveable { mutableStateOf(true) }
-    var showMine by rememberSaveable { mutableStateOf(false) }
+    var showMine by rememberSaveable { mutableStateOf(true) }
     var query by rememberSaveable { mutableStateOf("") }
     var searchedText by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
@@ -216,7 +215,7 @@ fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
                 }
             }
             itemsIndexed(vm.liveResults, key = { i, c -> "live_${i}_${c.barcode}" }) { _, c ->
-                SearchResultRow(c, isPick = vm.isPick(c), onClick = { vm.pickResult(c, typed = query) })
+                SearchResultRow(c, isPick = vm.isPick(c), onClick = { vm.pickResult(c, typed = query) }, onEdit = { vm.editCustomFood(c) })
             }
         }
 
@@ -255,7 +254,7 @@ fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
                 }
             }
             itemsIndexed(results, key = { i, c -> "search_${i}_${c.fdcId}" }) { _, c ->
-                SearchResultRow(c, isPick = vm.isPick(c), onClick = { vm.pickResult(c, typed = searchedText) })
+                SearchResultRow(c, isPick = vm.isPick(c), onClick = { vm.pickResult(c, typed = searchedText) }, onEdit = { vm.editCustomFood(c) })
             }
         }
 
@@ -467,7 +466,7 @@ fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
                     trailing = {
                         Column(horizontalAlignment = Alignment.End) {
                             Text("+ ADD", style = MaterialTheme.typography.titleSmall, color = Lofi.Peach)
-                            TextButton(onClick = { customEdit = c }) { Text("✎ edit", style = MaterialTheme.typography.labelMedium, color = Lofi.Lavender) }
+                            TextButton(onClick = { vm.editingCustom = c }) { Text("✎ edit", style = MaterialTheme.typography.labelMedium, color = Lofi.Lavender) }
                         }
                     },
                 )
@@ -475,22 +474,21 @@ fun AddScreen(vm: MainViewModel, onIdeas: () -> Unit = {}) {
         }
     }
 
-    if (customNew != null || customEdit != null) {
-        val old = customEdit
+    if (customNew != null) {
         CustomFoodDialog(
-            initial = old,
+            initial = null,
             startName = customNew.orEmpty(),
-            onDismiss = { customNew = null; customEdit = null },
+            onDismiss = { customNew = null },
             onSave = { c, addNow ->
-                vm.saveCustomFood(c, replacing = old)
-                customNew = null; customEdit = null
+                vm.saveCustomFood(c)
+                customNew = null
                 if (addNow) {
                     vm.pickCustom(c)
                 } else {
                     vm.message = "Saved ${c.name} to your custom foods"
                 }
             },
-            onDelete = old?.let { { vm.deleteCustomFood(it); customEdit = null } },
+            onDelete = null,
         )
     }
 
@@ -548,7 +546,7 @@ fun FoodRow(
 }
 
 @Composable
-private fun SearchResultRow(c: FoodCandidate, isPick: Boolean = false, onClick: () -> Unit) {
+private fun SearchResultRow(c: FoodCandidate, isPick: Boolean = false, onClick: () -> Unit, onEdit: (() -> Unit)? = null) {
     val branded = c.source.endsWith("Branded") || c.source == "Open Food Facts"
     FoodCard(
         name = c.name,
@@ -567,6 +565,11 @@ private fun SearchResultRow(c: FoodCandidate, isPick: Boolean = false, onClick: 
                     !branded -> Text("◆ GENERIC", style = MaterialTheme.typography.labelSmall, color = Lofi.Mint)
                     c.brand.isNullOrBlank() -> Text("★ BRAND", style = MaterialTheme.typography.labelSmall, color = Lofi.Lavender)
                 }
+            }
+        },
+        trailing = {
+            if (onEdit != null && c.source == CUSTOM_SOURCE) {
+                TextButton(onClick = onEdit) { Text("✎ edit", style = MaterialTheme.typography.labelMedium, color = Lofi.Lavender) }
             }
         },
     )
@@ -854,6 +857,7 @@ fun PortionDialog(
     onDismiss: () -> Unit,
     onConfirm: (FoodCandidate, Double) -> Unit,
     targets: Targets? = null,
+    onEditCustom: (() -> Unit)? = null,
 ) {
     val measures = remember(food) { Measures.forFood(food) }
     val start = remember(food) { Measures.startWith(measures, initialGrams) }
@@ -893,6 +897,9 @@ fun PortionDialog(
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onEditCustom != null) {
+                    TextButton(onClick = onEditCustom) { Text("✎ Edit this custom food", color = Lofi.Lavender) }
+                }
                 Text("AMOUNT", style = MaterialTheme.typography.labelLarge, color = Lofi.Muted)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -1029,7 +1036,7 @@ private fun FoldHeader(title: String, count: Int, open: Boolean, onToggle: () ->
  * with the serving as its first portion, so it shows up in search next time.
  */
 @Composable
-private fun CustomFoodDialog(
+fun CustomFoodDialog(
     initial: FoodCandidate?,
     startName: String,
     onDismiss: () -> Unit,
@@ -1041,7 +1048,9 @@ private fun CustomFoodDialog(
     var name by remember { mutableStateOf(initial?.name ?: startName) }
     var brand by remember { mutableStateOf(initial?.brand.orEmpty()) }
     var serving by remember { mutableStateOf(p0?.label ?: "1 serving") }
-    var grams by remember { mutableStateOf(fmt(p0?.grams ?: 100.0)) }
+    // the serving's weight/volume as on the label, in the unit the label uses
+    var unit by remember { mutableStateOf(initial?.servingUnit ?: "g") }
+    var amount by remember { mutableStateOf(fmt(initial?.servingAmount ?: p0?.grams ?: 100.0)) }
     var kcal by remember { mutableStateOf(n0?.let { fmt(it.kcal) }.orEmpty()) }
     var protein by remember { mutableStateOf(n0?.let { fmt(it.protein) }.orEmpty()) }
     var carbs by remember { mutableStateOf(n0?.let { fmt(it.carbs) }.orEmpty()) }
@@ -1050,7 +1059,7 @@ private fun CustomFoodDialog(
     var scanNote by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
     val device = LocalDevice.current
-    val g = grams.num()?.takeIf { it > 0 }
+    val g = amount.num()?.takeIf { it > 0 }?.let { it * (NutritionLabel.UNIT_GRAMS[unit] ?: 1.0) }
     val k = kcal.num()?.takeIf { it >= 0 }
     val ok = name.isNotBlank() && g != null && k != null
 
@@ -1067,21 +1076,23 @@ private fun CustomFoodDialog(
                     if (s.found == 0) {
                         scanNote = "Couldn't find the numbers. Hold the phone straight over the Nutrition Facts panel, in good light, and try again."
                     } else {
-                        when {
-                            s.servingGrams != null -> { grams = fmt(s.servingGrams); serving = s.servingLabel ?: "1 serving" }
-                            s.per100 -> { grams = "100"; serving = "100 g" }
+                        if (s.servingAmount != null && s.servingUnit != null) {
+                            amount = fmt(s.servingAmount); unit = s.servingUnit
+                            serving = s.servingLabel ?: "1 serving"
+                        } else if (s.servingLabel != null) {
+                            serving = s.servingLabel; amount = ""   // e.g. "1 cup" with no weight printed
                         }
                         s.kcal?.let { kcal = fmt(it) }
                         s.protein?.let { protein = fmt(it) }
                         s.carbs?.let { carbs = fmt(it) }
                         s.fat?.let { fat = fmt(it) }
                         val missing = listOfNotNull(
-                            "serving size".takeIf { s.servingGrams == null && !s.per100 }, "calories".takeIf { s.kcal == null },
+                            "serving weight (g, oz or mL)".takeIf { s.servingGrams == null }, "calories".takeIf { s.kcal == null },
                             "protein".takeIf { s.protein == null }, "carbs".takeIf { s.carbs == null }, "fat".takeIf { s.fat == null },
                         )
                         scanNote = "Read from the label — check each number against the package before saving." +
-                            (if (s.per100) " This label gives values per 100 g." else "") +
-                            (if (s.servingInMl) " The serving is in mL, counted here as 1 mL = 1 g." else "") +
+                            (if (s.per100) " This label gives values per ${s.servingLabel ?: "100 g"}." else "") +
+                            (if (s.kcalFromKj) " Calories worked out from kJ (1 kcal = 4.184 kJ)." else "") +
                             (if (missing.isNotEmpty()) " Not found, type it in: ${missing.joinToString(", ")}." else "")
                     }
                 },
@@ -1093,12 +1104,13 @@ private fun CustomFoodDialog(
     fun build(): FoodCandidate {
         val f = 100.0 / g!!
         val label = serving.trim().ifBlank { "1 serving" }
-        val amount = label.substringBefore(' ').num()?.takeIf { it > 0 } ?: 1.0
+        val count = label.substringBefore(' ').num()?.takeIf { it > 0 } ?: 1.0
         return FoodCandidate(
             name = name.trim(), brand = brand.trim().ifBlank { null }, source = CUSTOM_SOURCE,
             per100 = Nutrients(k!! * f, (protein.num() ?: 0.0) * f, (carbs.num() ?: 0.0) * f, (fat.num() ?: 0.0) * f),
-            portions = listOf(Portion(label, g, amount)),
+            portions = listOf(Portion(label, g, count)),
             imageUrl = photo,
+            servingAmount = amount.num(), servingUnit = unit,
         )
     }
     AlertDialog(
@@ -1121,12 +1133,19 @@ private fun CustomFoodDialog(
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(brand, { brand = it }, label = { Text("Brand (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("ONE SERVING", style = MaterialTheme.typography.labelLarge, color = Lofi.Muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(serving, { serving = it }, label = { Text("Serving") }, singleLine = true, modifier = Modifier.weight(1.4f),
-                        placeholder = { Text("1 bar") })
-                    OutlinedTextField(grams, { grams = it }, label = { Text("Grams") }, singleLine = true, modifier = Modifier.weight(1f),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(serving, { serving = it }, label = { Text("Serving (as on the label)") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(), placeholder = { Text("1 bar, 2/3 cup, 3 cookies") })
+                OutlinedTextField(amount, { amount = it }, label = { Text("Serving weighs (${if (unit == "ml") "mL" else unit})") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("g", "oz", "ml", "fl oz").forEach { u ->
+                        FilterChip(selected = unit == u, onClick = { unit = u }, label = { Text(if (u == "ml") "mL" else u) })
+                    }
                 }
+                if (g != null && unit != "g") Text(
+                    "= ${fmt(g)} g" + if (unit == "ml" || unit == "fl oz") " (mL counted as grams, like drink labels)" else "",
+                    style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
+                )
                 Text(
                     "Write the serving like the label does (2 tbsp, 1 cup, 3 cookies) and the app works out tbsp, tsp, cups or one cookie from it.",
                     style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,

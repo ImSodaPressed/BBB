@@ -176,12 +176,31 @@ private fun AppContent(vm: MainViewModel, device: DeviceActions) {
         vm.incomingMessages.firstOrNull()?.let { (from, m) -> MessagePopup(from, m, onOk = { vm.dismissMessage(m) }) }
     }
 
+    vm.editingCustom?.let { old ->
+        CustomFoodDialog(
+            initial = old,
+            startName = old.name,
+            onDismiss = { vm.editingCustom = null },
+            onSave = { c, addNow ->
+                vm.saveCustomFood(c, replacing = old)
+                vm.editingCustom = null
+                if (addNow) {
+                    vm.pickCustom(c)
+                } else {
+                    vm.message = "Saved changes to ${c.name}"
+                }
+            },
+            onDelete = { vm.deleteCustomFood(old); vm.editingCustom = null; vm.message = "Deleted ${old.name}" },
+        )
+    }
+
     vm.pending?.let { c ->
         PortionDialog(
             food = c,
             initialGrams = vm.pendingGrams,
             meal = vm.meal,
             targets = vm.targets,
+            onEditCustom = if (c.source == CUSTOM_SOURCE) ({ vm.editCustomFood(c) }) else null,
             onDismiss = { vm.pending = null },
             onConfirm = { food, grams ->
                 vm.addEntry(food, grams)
