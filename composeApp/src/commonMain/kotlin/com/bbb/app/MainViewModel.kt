@@ -891,7 +891,9 @@ class MainViewModel {
 
     fun workoutFromRoutine(r: Routine): Workout = Workout(
         id = newId(), date = date.toString(), name = r.name,
-        lifts = r.exercises.map { e -> LiftLog(e.exercise, List(e.sets) { LiftSet(e.reps, e.kg ?: lastSets(e.exercise)?.lastOrNull()?.kg ?: 0.0) }, e.rest, e.restAfter) },
+        lifts = r.exercises.map { e ->
+            LiftLog(e.exercise, List(e.sets) { LiftSet(e.reps, e.kg ?: lastSets(e.exercise)?.lastOrNull()?.kg ?: 0.0) }, e.rest, e.restAfter, e.superset, e.toFailure)
+        },
     )
 
     /** Sets from the last time you did this exercise (to start from). */

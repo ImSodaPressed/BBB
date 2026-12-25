@@ -341,6 +341,18 @@ private fun render(m: DemoMotion, t: Double, work: Map<String, Char>, equip: Equ
                 glove(h)
             }
         }
+        Equip.RINGS -> {
+            // gymnastic rings: a strap straight up from each ring, the ring round the glove
+            val r = .055 * sc
+            for (h in hands) {
+                val c = V(h.x, h.y - r * .55)
+                g.line(V(c.x, 0.0), V(c.x, c.y - r), 2.6, OUT); g.line(V(c.x, 0.0), V(c.x, c.y - r), 1.4, CABLE)
+                val pts = (0..16).map { k -> val a = 2 * PI * k / 16; V(c.x + r * sin(a), c.y + r * cos(a)) }
+                for (k in 0 until 16) g.line(pts[k], pts[k + 1], 2.6, OUT)
+                for (k in 0 until 16) g.line(pts[k], pts[k + 1], 1.3, PLATE_HI)
+                glove(h)
+            }
+        }
         else -> {}
     }
     g.g

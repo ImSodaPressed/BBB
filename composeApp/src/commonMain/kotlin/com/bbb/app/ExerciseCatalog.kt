@@ -15,8 +15,8 @@ import com.bbb.app.Muscle.SHOULDERS
 import com.bbb.app.Muscle.TRICEPS
 import com.bbb.app.Muscle.UPPER_BACK
 
-enum class ExerciseKind(val label: String) { WEIGHTS("Weights"), CABLES("Cables"), CALISTHENICS("Calisthenics") }
-enum class Equip { BARBELL, DUMBBELL, CABLE, MACHINE, NONE }
+enum class ExerciseKind(val label: String) { WEIGHTS("Weights"), CABLES("Cables"), CALISTHENICS("Calisthenics"), RINGS("Rings") }
+enum class Equip { BARBELL, DUMBBELL, CABLE, MACHINE, NONE, RINGS }
 
 /**
  * One exercise in the library: what it works (primary = main movers, helpers count half a set in
@@ -39,6 +39,7 @@ object ExerciseCatalog {
     private val W = ExerciseKind.WEIGHTS
     private val C = ExerciseKind.CALISTHENICS
     private val CB = ExerciseKind.CABLES
+    private val R = ExerciseKind.RINGS
     private fun x(
         name: String, group: String, kind: ExerciseKind, equip: Equip, motion: String,
         primary: List<Muscle>, helpers: List<Muscle>, vararg cues: String,
@@ -334,10 +335,44 @@ object ExerciseCatalog {
             "Two low pulleys, cables crossed, thumbs up.", "Raise your arms up and out into a Y over your head, then lower with control."),
         x("Cable Upright Row", "Shoulders", CB, Equip.CABLE, "CABLE_UPRIGHT", m(SHOULDERS), m(UPPER_BACK, BICEPS),
             "Straight bar on a low pulley, hands about shoulder-width.", "Lead with the elbows, pull to mid-chest, elbows no higher than your shoulders."),
+        // more cable delt work (rear delts count as upper back, like the dumbbell rear delt fly)
+        x("Cable Rear Delt Fly", "Shoulders", CB, Equip.CABLE, "CABLE_REAR_FLY", m(UPPER_BACK), m(SHOULDERS),
+            "Pulleys at shoulder height, cables crossed: right hand holds the left handle, left hand the right.", "Arms slightly bent, sweep them out to a T, squeeze your rear delts, return slowly."),
+        x("Cable Shoulder Press", "Shoulders", CB, Equip.CABLE, "CABLE_PRESS", m(SHOULDERS), m(TRICEPS),
+            "Low pulleys just behind you (or a bench between them), handles at your shoulders.", "Press straight up until your arms are locked out, lower under control."),
+        x("Single-Arm Cable Rear Delt Row", "Shoulders", CB, Equip.CABLE, "FACE_PULL", m(UPPER_BACK), m(SHOULDERS, BICEPS),
+            "Pulley at chest height, one handle, step back so the cable is tight.", "Pull your elbow back and out, wide and high, until your hand reaches your shoulder."),
+        x("Behind-the-Back Cable Lateral Raise", "Shoulders", CB, Equip.CABLE, "CABLE_RAISE_SIDE", m(SHOULDERS), none,
+            "Low pulley, cable runs behind your back to the far hand.", "Raise your arm out to the side to shoulder height, lower slowly."),
+        x("Cable External Rotation", "Shoulders", CB, Equip.CABLE, "CABLE_EXT_ROT", m(SHOULDERS), none,
+            "Pulley at elbow height, stand side-on, elbow tucked at your side and bent 90°.", "Rotate your forearm out away from your belly without moving the elbow; light weight, slow."),
         x("Cable Front Raise", "Shoulders", CB, Equip.CABLE, "CABLE_FRONT_RAISE", m(SHOULDERS), none,
             "Stand facing away from a low pulley, handle between your legs.", "Raise the handle straight in front of you to shoulder height, lower slowly."),
         x("Rope Hammer Curl", "Arms", CB, Equip.CABLE, "CABLE_CURL", m(BICEPS, FOREARMS), none,
             "Rope on a low pulley, palms facing each other, elbows pinned to your sides.", "Curl up without swinging, squeeze at the top, lower all the way."),
+        // ---------------- gymnastic rings (unstable, so harder than the bar / floor version)
+        x("Ring Dip", "Chest", R, Equip.RINGS, "RING_DIP", m(CHEST, TRICEPS), m(SHOULDERS, ABS),
+            "Start in a support hold, arms locked, rings by your hips.", "Lower until your shoulders are just below your elbows, keep the rings close, press back up."),
+        x("Ring Push-up", "Chest", R, Equip.RINGS, "RING_PUSHUP", m(CHEST), m(SHOULDERS, TRICEPS, ABS),
+            "Rings a few inches off the floor, body straight, arms locked.", "Lower your chest between the rings, elbows close, press up and turn the rings out at the top."),
+        x("Ring Support Hold", "Shoulders", R, Equip.RINGS, "RING_SUPPORT", m(TRICEPS, SHOULDERS), m(CHEST, ABS),
+            "Jump up to the top of a dip, arms locked straight.", "Hold still with the rings by your hips, turned out a little; time it."),
+        x("Ring Row", "Back", R, Equip.RINGS, "RING_ROW", m(UPPER_BACK, LATS), m(BICEPS, ABS),
+            "Hang under the rings, body straight, heels on the floor. Lower rings or walk your feet forward to make it harder.", "Pull your chest up to the rings, squeeze your shoulder blades, lower slowly."),
+        x("Ring Pull-up", "Back", R, Equip.RINGS, "RING_PULLUP", m(LATS), m(BICEPS, UPPER_BACK, FOREARMS),
+            "Hang from the rings, arms straight; the rings can turn as you pull.", "Pull until your chin is over the rings, lower all the way."),
+        x("Ring Chin-up", "Back", R, Equip.RINGS, "RING_PULLUP", m(LATS, BICEPS), m(UPPER_BACK, FOREARMS),
+            "Hang from the rings with palms facing you.", "Pull until your chin is over the rings, lower all the way."),
+        x("Ring Muscle-up", "Back", R, Equip.RINGS, "RING_MUSCLE_UP", m(LATS, CHEST, TRICEPS), m(BICEPS, SHOULDERS, ABS),
+            "False grip (wrists over the rings), hang with arms straight.", "Pull the rings to your chest, roll your shoulders over them, then press out to a support."),
+        x("Ring L-sit", "Core", R, Equip.RINGS, "RING_LSIT", m(ABS), m(TRICEPS, SHOULDERS, QUADS),
+            "Support hold on the rings, arms locked.", "Lift both legs straight out level with your hips and hold; tuck the knees to make it easier."),
+        x("Ring Front Lever", "Back", R, Equip.RINGS, "RING_FRONT_LEVER", m(LATS), m(ABS, UPPER_BACK),
+            "Hang from the rings with straight arms.", "Pull your body up level, face up, arms straight; tuck the knees to make it easier, hold."),
+        x("Ring Hanging Knee Raise", "Core", R, Equip.RINGS, "RING_HANG_KNEE", m(ABS), m(FOREARMS),
+            "Hang from the rings, arms straight.", "Bring your knees up to your chest without swinging, lower slowly."),
+        x("Ring Hanging Leg Raise", "Core", R, Equip.RINGS, "RING_HANG_LEG", m(ABS), m(FOREARMS),
+            "Hang from the rings, arms straight, legs together.", "Raise straight legs to hip height or higher without swinging, lower slowly."),
     )
 
     private val byName: Map<String, ExerciseInfo> = ALL.associateBy { it.name.lowercase() }

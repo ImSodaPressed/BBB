@@ -103,7 +103,7 @@ fun TrainScreen(vm: MainViewModel, tab: Int = 0, request: GymRequest? = null, on
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     r.exercises.forEach { e ->
-                        Text("${e.exercise} · ${e.sets} × ${e.reps}" + (e.kg?.let { " · ${weightText(it, metric)}" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+                        Text("${e.exercise} · ${e.sets} × ${e.repsText}" + (e.kg?.let { " · ${weightText(it, metric)}" } ?: ""), style = MaterialTheme.typography.bodyMedium)
                     }
                     Spacer(Modifier.height(6.dp))
                     PixelButton("Go on mission", color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(), onClick = {
@@ -220,7 +220,7 @@ fun TrainScreen(vm: MainViewModel, tab: Int = 0, request: GymRequest? = null, on
             PixelPanel(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(r.name.uppercase(), style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender)
-                    Text(r.exercises.joinToString(" · ") { "${it.exercise} ${it.sets}×${it.reps}" },
+                    Text(r.exercises.joinToString(" · ") { "${it.exercise} ${it.sets}×${it.repsText}" },
                         style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PixelButton("Start", onClick = { start(vm.workoutFromRoutine(r), r) }, color = Lofi.Lavender, modifier = Modifier.weight(1f))
@@ -326,7 +326,30 @@ fun RecordsCard(vm: MainViewModel) {
 // ---------------------------------------------------------------- workout editor
 
 private data class SetText(val reps: String, val weight: String)
-private data class LiftText(val exercise: String, val sets: List<SetText>, val rest: Int, val restAfter: Int)
+private data class LiftText(
+    val exercise: String, val sets: List<SetText>, val rest: Int, val restAfter: Int,
+    /** Superset with the next exercise (no rest between them). */
+    val linkNext: Boolean = false,
+    val toFailure: Boolean = false,
+)
+
+/** "⛓ Superset with next" and "To failure" switches under an exercise. */
+@Composable
+private fun SetStyleChips(toFailure: Boolean, onFailure: (Boolean) -> Unit, linkNext: Boolean?, onLink: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(selected = toFailure, onClick = { onFailure(!toFailure) },
+            label = { Text(if (toFailure) "✓ To failure" else "To failure") })
+        if (linkNext != null) FilterChip(selected = linkNext, onClick = { onLink(!linkNext) },
+            label = { Text(if (linkNext) "⛓ Superset with next" else "Superset with next") })
+    }
+}
+
+/** Shown between two exercises in a superset instead of a rest timer. */
+@Composable
+private fun SupersetLink(letter: String?) {
+    Text("⛓ SUPERSET ${letter ?: ""} · straight into the next exercise, no rest",
+        style = MaterialTheme.typography.labelMedium, color = Lofi.Butter, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp))
+}
 
 /** Rest time with − / + in 15-second steps; shows the suggested time and lets you go back to it. */
 private fun LiftText.restOrNull() = rest.takeIf { it != Rest.betweenSets(exercise) }
@@ -358,8 +381,11 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
     val metric = vm.profile.metric
     fun w(kg: Double) = if (kg > 0) weightNum(kg, metric) else ""
     var name by remember { mutableStateOf(initial.name) }
-    var lifts by remember { mutableStateOf(initial.lifts.map { l -> LiftText(l.exercise, l.sets.map { SetText(it.reps.toString(), w(it.kg)) },
-        l.rest ?: Rest.betweenSets(l.exercise), l.restAfter ?: Rest.betweenExercises(l.exercise)) }) }
+    var lifts by remember {
+        val links = Supersets.linksFromIds(initial.lifts.map { it.superset })
+        mutableStateOf(initial.lifts.mapIndexed { i, l -> LiftText(l.exercise, l.sets.map { SetText(it.reps.toString(), w(it.kg)) },
+            l.rest ?: Rest.betweenSets(l.exercise), l.restAfter ?: Rest.betweenExercises(l.exercise), links[i], l.toFailure) })
+    }
     var cardio by remember { mutableStateOf(initial.cardio) }
     var minutes by remember { mutableStateOf(initial.minutes?.toString() ?: "") }
     var notes by remember { mutableStateOf(initial.notes) }
@@ -370,13 +396,14 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
     var open by remember { mutableStateOf(if (initial.lifts.isEmpty()) -1 else 0) }
     val isNew = vm.workouts.none { it.id == initial.id }
 
+    fun ssIds() = Supersets.idsFromLinks(lifts.mapIndexed { i, l -> l.linkNext && i < lifts.lastIndex })
     fun build(): Workout = initial.copy(
         name = name.trim().ifBlank { "Workout" },
-        lifts = lifts.map { l ->
+        lifts = lifts.zip(ssIds()).map { (l, id) ->
             LiftLog(l.exercise, l.sets.mapNotNull { s ->
                 val reps = s.reps.trim().toIntOrNull() ?: return@mapNotNull null
                 if (reps <= 0) null else LiftSet(reps, s.weight.num()?.let { toKg(it, metric) } ?: 0.0)
-            }, l.restOrNull(), l.restAfterOrNull())
+            }, l.restOrNull(), l.restAfterOrNull(), id, l.toFailure)
         }.filter { it.sets.isNotEmpty() },
         cardio = cardio,
         minutes = minutes.trim().toIntOrNull(),
@@ -402,12 +429,16 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
         if (lifts.isNotEmpty()) item {
             PixelButton("▶ Mission assist", outlined = true, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(), onClick = {
                 // planned sets (even ones with no reps typed yet) go to the assistant
-                onAssist(initial.copy(name = name.trim().ifBlank { "Workout" }, lifts = lifts.map { l ->
-                    LiftLog(l.exercise, l.sets.map { st -> LiftSet(st.reps.trim().toIntOrNull() ?: 8, st.weight.num()?.let { toKg(it, metric) } ?: 0.0) }, l.restOrNull(), l.restAfterOrNull())
+                onAssist(initial.copy(name = name.trim().ifBlank { "Workout" }, lifts = lifts.zip(ssIds()).map { (l, id) ->
+                    LiftLog(l.exercise, l.sets.map { st -> LiftSet(st.reps.trim().toIntOrNull() ?: 8, st.weight.num()?.let { toKg(it, metric) } ?: 0.0) },
+                        l.restOrNull(), l.restAfterOrNull(), id, l.toFailure)
                 }.filter { it.sets.isNotEmpty() }, cardio = cardio))
             })
         }
         itemsIndexed(lifts) { i, l ->
+            val letters = Supersets.letters(ssIds())
+            val inSuperset = letters[i] != null
+            val prevLinked = i > 0 && lifts[i - 1].linkNext
             fun remove() {
                 lifts = lifts.filterIndexed { k, _ -> k != i }
                 open = when { open == i -> -1; open > i -> open - 1; else -> open }
@@ -418,13 +449,14 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
                 PixelPanel(Modifier.fillMaxWidth().clickable { open = i }, border = Lofi.Border) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
+                            letters[i]?.let { Text("SUPERSET $it", style = MaterialTheme.typography.labelSmall, color = Lofi.Butter) }
                             Text("▸ " + l.exercise.uppercase(), style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender)
                             val done = l.sets.mapNotNull { s ->
                                 s.reps.trim().toIntOrNull()?.takeIf { it > 0 }?.let { LiftSet(it, s.weight.num()?.let { w -> toKg(w, metric) } ?: 0.0) }
                             }
                             Text(
                                 if (done.isEmpty()) "No sets yet · tap to edit"
-                                else Exercises.describe(LiftLog("", done), metric).trim() + " · tap to edit",
+                                else Exercises.describe(LiftLog("", done), metric).trim() + (if (l.toFailure) " · to failure" else "") + " · tap to edit",
                                 style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
                             )
                         }
@@ -445,9 +477,14 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
                     if (last != null) {
                         Text("Last time: " + Exercises.describe(LiftLog("", last), metric).trim(), style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
                     }
+                    letters[i]?.let { Text("SUPERSET $it", style = MaterialTheme.typography.labelMedium, color = Lofi.Butter) }
+                    SetStyleChips(
+                        toFailure = l.toFailure, onFailure = { v -> updateLift(i) { it.copy(toFailure = v) } },
+                        linkNext = if (i < lifts.lastIndex) l.linkNext else null, onLink = { v -> updateLift(i) { it.copy(linkNext = v) } },
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("SET", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted, modifier = Modifier.width(36.dp))
-                        Text("REPS", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted, modifier = Modifier.weight(1f))
+                        Text(if (l.toFailure) "REPS DONE" else "REPS", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted, modifier = Modifier.weight(1f))
                         Text("WEIGHT (${unit(metric).uppercase()})", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted, modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(40.dp))
                     }
@@ -467,12 +504,16 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
                     PixelButton("+ Set", outlined = true, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(), onClick = {
                         updateLift(i) { it.copy(sets = it.sets + (it.sets.lastOrNull() ?: SetText("8", ""))) }
                     })
-                    RestStepper("REST BETWEEN SETS", l.rest, Rest.betweenSets(l.exercise), Lofi.Mint) { v -> updateLift(i) { it.copy(rest = v) } }
+                    // in a superset only the last exercise's rest is used: it's the rest between rounds
+                    if (!l.linkNext || i == lifts.lastIndex) {
+                        RestStepper(if (prevLinked) "REST BETWEEN ROUNDS" else "REST BETWEEN SETS", l.rest, Rest.betweenSets(l.exercise), Lofi.Mint) { v -> updateLift(i) { it.copy(rest = v) } }
+                    }
                 }
             }
             if (i < lifts.lastIndex) {
+                if (l.linkNext) SupersetLink(letters[i])
                 // the break before the next exercise: a bit longer, for walking over and setting up
-                RestStepper("↓ REST BEFORE NEXT EXERCISE", l.restAfter, Rest.betweenExercises(l.exercise), Lofi.Peach) { v -> updateLift(i) { it.copy(restAfter = v) } }
+                else RestStepper("↓ REST BEFORE NEXT EXERCISE", l.restAfter, Rest.betweenExercises(l.exercise), Lofi.Peach) { v -> updateLift(i) { it.copy(restAfter = v) } }
             }
             }
         }
@@ -517,7 +558,7 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
                         val w = build()
                         val existing = vm.routines.firstOrNull { it.name.equals(w.name, true) }
                         onSaveRoutine(Routine(existing?.id ?: vm.newId(), w.name, w.lifts.map { l ->
-                            RoutineExercise(l.exercise, l.sets.size, l.sets.first().reps, l.sets.first().kg.takeIf { it > 0 }, l.rest, l.restAfter)
+                            RoutineExercise(l.exercise, l.sets.size, l.sets.first().reps, l.sets.first().kg.takeIf { it > 0 }, l.rest, l.restAfter, l.superset, l.toFailure)
                         }))
                     })
                 }
@@ -548,7 +589,7 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
 
 /**
  * Pick an exercise: search across everything, or browse by muscle group (collapsed until tapped)
- * within Weights, Cables or Calisthenics. Each row has a Demo button.
+ * within Weights, Cables, Calisthenics or Rings. Each row has a Demo button.
  */
 @Composable
 fun ExercisePicker(onDismiss: () -> Unit, onPick: (String) -> Unit) {
@@ -588,11 +629,15 @@ fun ExerciseBrowser(modifier: Modifier = Modifier, onPick: ((String) -> Unit)?) 
         )
         val q = query.trim()
         if (q.isEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExerciseKind.entries.forEach { k ->
-                    val c = when (k) { ExerciseKind.WEIGHTS -> Lofi.Peach; ExerciseKind.CABLES -> Lofi.Lavender; ExerciseKind.CALISTHENICS -> Lofi.Mint }
-                    PixelButton(k.label, outlined = kind != k, color = c,
-                        modifier = Modifier.weight(1f), onClick = { kind = k; open = emptySet() })
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ExerciseKind.entries.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { k ->
+                            val c = when (k) { ExerciseKind.WEIGHTS -> Lofi.Peach; ExerciseKind.CABLES -> Lofi.Lavender; ExerciseKind.CALISTHENICS -> Lofi.Mint; ExerciseKind.RINGS -> Lofi.Butter }
+                            PixelButton(k.label, outlined = kind != k, color = c,
+                                modifier = Modifier.weight(1f), onClick = { kind = k; open = emptySet() })
+                        }
+                    }
                 }
             }
         }
@@ -754,15 +799,20 @@ fun CardioDialog(metric: Boolean, bodyKg: Double, initial: CardioLog?, onDismiss
     )
 }
 
-private data class RoutineText(val exercise: String, val sets: String, val reps: String, val weight: String, val rest: Int, val restAfter: Int)
+private data class RoutineText(
+    val exercise: String, val sets: String, val reps: String, val weight: String, val rest: Int, val restAfter: Int,
+    val linkNext: Boolean = false, val toFailure: Boolean = false,
+)
 
 @Composable
 fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
     val metric = vm.profile.metric
     var name by remember { mutableStateOf(initial.name) }
     var rows by remember {
-        mutableStateOf(initial.exercises.map {
-            RoutineText(it.exercise, it.sets.toString(), it.reps.toString(), it.kg?.let { k -> weightNum(k, metric) } ?: "", it.restSecs, it.restAfterSecs)
+        val links = Supersets.linksFromIds(initial.exercises.map { it.superset })
+        mutableStateOf(initial.exercises.mapIndexed { i, it ->
+            RoutineText(it.exercise, it.sets.toString(), it.reps.toString(), it.kg?.let { k -> weightNum(k, metric) } ?: "", it.restSecs, it.restAfterSecs,
+                links[i], it.toFailure)
         })
     }
     var picking by remember { mutableStateOf(false) }
@@ -780,7 +830,10 @@ fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
                 }
                 item { OutlinedTextField(name, { name = it }, label = { Text("Name (e.g. Push day)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
                 itemsIndexed(rows) { i, r ->
+                    val letters = Supersets.letters(Supersets.idsFromLinks(rows.mapIndexed { k, x -> x.linkNext && k < rows.lastIndex }))
+                    val prevLinked = i > 0 && rows[i - 1].linkNext
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        letters[i]?.let { Text("SUPERSET $it", style = MaterialTheme.typography.labelSmall, color = Lofi.Butter) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(r.exercise, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             IconButton(onClick = { rows = rows.filterIndexed { k, _ -> k != i } }) { Icon(Icons.Filled.Close, "Remove", tint = Lofi.Muted) }
@@ -788,16 +841,25 @@ fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedTextField(r.sets, { v -> update(i) { it.copy(sets = v) } }, label = { Text("Sets") }, singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                            OutlinedTextField(r.reps, { v -> update(i) { it.copy(reps = v) } }, label = { Text("Reps") }, singleLine = true,
+                            OutlinedTextField(if (r.toFailure) "Failure" else r.reps, { v -> update(i) { it.copy(reps = v) } }, label = { Text("Reps") }, singleLine = true,
+                                enabled = !r.toFailure,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                             OutlinedTextField(r.weight, { v -> update(i) { it.copy(weight = v) } }, label = { Text(unit(metric)) }, singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
                         }
-                        RestStepper("REST BETWEEN SETS", r.rest, Rest.betweenSets(r.exercise), Lofi.Mint) { v -> update(i) { it.copy(rest = v) } }
+                        SetStyleChips(
+                            toFailure = r.toFailure, onFailure = { v -> update(i) { it.copy(toFailure = v) } },
+                            linkNext = if (i < rows.lastIndex) r.linkNext else null, onLink = { v -> update(i) { it.copy(linkNext = v) } },
+                        )
+                        // in a superset only the last exercise's rest is used: it's the rest between rounds
+                        if (!r.linkNext || i == rows.lastIndex) {
+                            RestStepper(if (prevLinked) "REST BETWEEN ROUNDS" else "REST BETWEEN SETS", r.rest, Rest.betweenSets(r.exercise), Lofi.Mint) { v -> update(i) { it.copy(rest = v) } }
+                        }
                         if (i < rows.lastIndex) {
-                            // the break before the next exercise: a bit longer, for walking over and setting up
                             Spacer(Modifier.height(4.dp))
-                            RestStepper("↓ REST BEFORE NEXT EXERCISE", r.restAfter, Rest.betweenExercises(r.exercise), Lofi.Peach) { v -> update(i) { it.copy(restAfter = v) } }
+                            if (r.linkNext) SupersetLink(letters[i])
+                            // the break before the next exercise: a bit longer, for walking over and setting up
+                            else RestStepper("↓ REST BEFORE NEXT EXERCISE", r.restAfter, Rest.betweenExercises(r.exercise), Lofi.Peach) { v -> update(i) { it.copy(restAfter = v) } }
                             Spacer(Modifier.height(4.dp))
                         }
                     }
@@ -807,12 +869,13 @@ fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (exists) PixelButton("Delete", outlined = true, color = Lofi.Red, modifier = Modifier.weight(1f), onClick = { vm.deleteRoutine(initial); onClose() })
                         PixelButton("Save", color = Lofi.Lavender, modifier = Modifier.weight(1f), enabled = name.isNotBlank() && rows.isNotEmpty(), onClick = {
-                            vm.saveRoutine(Routine(initial.id, name.trim(), rows.map {
+                            val ids = Supersets.idsFromLinks(rows.mapIndexed { k, x -> x.linkNext && k < rows.lastIndex })
+                            vm.saveRoutine(Routine(initial.id, name.trim(), rows.mapIndexed { k, it ->
                                 // keep the suggested times as "default" so better suggestions later still apply
                                 val rest = it.rest.takeIf { s -> s != Rest.betweenSets(it.exercise) }
                                 val after = it.restAfter.takeIf { s -> s != Rest.betweenExercises(it.exercise) }
                                 RoutineExercise(it.exercise, it.sets.toIntOrNull()?.coerceIn(1, 20) ?: 3, it.reps.toIntOrNull()?.coerceIn(1, 100) ?: 8,
-                                    it.weight.num()?.takeIf { w -> w > 0 }?.let { w -> toKg(w, metric) }, rest, after)
+                                    it.weight.num()?.takeIf { w -> w > 0 }?.let { w -> toKg(w, metric) }, rest, after, ids[k], it.toFailure)
                             }))
                             onClose()
                         })

@@ -10,7 +10,11 @@ data class LiftSet(val reps: Int, val kg: Double)
 @Serializable
 data class LiftLog(val exercise: String, val sets: List<LiftSet>,
     /** Rest between sets / before the next exercise, in seconds; null = the suggested time. */
-    val rest: Int? = null, val restAfter: Int? = null) {
+    val rest: Int? = null, val restAfter: Int? = null,
+    /** Exercises next to each other with the same number are a superset (see [Supersets]). */
+    val superset: Int? = null,
+    /** Each set goes until you can't do another clean rep; reps are what you got. */
+    val toFailure: Boolean = false) {
     val volumeKg: Double get() = sets.sumOf { it.reps * it.kg }
 }
 
@@ -48,9 +52,60 @@ data class RoutineExercise(
     val rest: Int? = null,
     /** Seconds of rest before the next exercise; null = [Rest.betweenExercises]. */
     val restAfter: Int? = null,
+    /** Exercises next to each other with the same number are a superset (see [Supersets]). */
+    val superset: Int? = null,
+    /** Sets go to failure instead of a rep target ([reps] is just a starting guess). */
+    val toFailure: Boolean = false,
 ) {
+    val repsText: String get() = if (toFailure) "failure" else reps.toString()
     val restSecs: Int get() = rest ?: Rest.betweenSets(exercise)
     val restAfterSecs: Int get() = restAfter ?: Rest.betweenExercises(exercise)
+}
+
+/**
+ * Supersets: exercises next to each other that share a [LiftLog.superset] number are done back to back —
+ * one set of each with no rest in between, then rest, then the next round. The round rest is the last
+ * exercise's set rest; its "rest before next exercise" comes after the final round.
+ */
+object Supersets {
+    /** Runs of lift indices: each run is a superset (2+ exercises) or a single exercise. */
+    fun groups(ids: List<Int?>): List<List<Int>> {
+        val out = mutableListOf<MutableList<Int>>()
+        ids.forEachIndexed { i, id ->
+            if (i > 0 && id != null && ids[i - 1] == id) out.last() += i else out += mutableListOf(i)
+        }
+        return out
+    }
+
+    /** (lift, set) in the order they're done: straight through for one exercise, round by round for a superset. */
+    fun order(setCounts: List<Int>, ids: List<Int?>): List<Pair<Int, Int>> = groups(ids).flatMap { g ->
+        val rounds = g.maxOf { setCounts[it] }
+        (0 until rounds).flatMap { r -> g.filter { r < setCounts[it] }.map { it to r } }
+    }
+
+    /** Number ids from "linked to the next exercise" flags: each linked run shares one id, singles get null. */
+    fun idsFromLinks(linkNext: List<Boolean>): List<Int?> {
+        val ids = MutableList<Int?>(linkNext.size) { null }
+        var id = 0
+        for (i in linkNext.indices) {
+            val inRun = (i > 0 && linkNext[i - 1]) || linkNext[i]
+            if (!inRun) continue
+            if (i == 0 || !linkNext[i - 1]) id++
+            ids[i] = id
+        }
+        return ids
+    }
+
+    /** The other way round: is exercise i linked to i + 1? */
+    fun linksFromIds(ids: List<Int?>): List<Boolean> = ids.indices.map { i -> i < ids.lastIndex && ids[i] != null && ids[i] == ids[i + 1] }
+
+    /** Letter for each superset ("A", "B" …) in order, by lift index; null for single exercises. */
+    fun letters(ids: List<Int?>): List<String?> {
+        val res = MutableList<String?>(ids.size) { null }
+        var n = 0
+        groups(ids).forEach { g -> if (g.size > 1) { val l = ('A' + n++).toString(); g.forEach { res[it] = l } } }
+        return res
+    }
 }
 
 /** A saved workout plan ("Push day") that starts a workout in one tap. */

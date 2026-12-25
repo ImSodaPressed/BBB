@@ -44,7 +44,8 @@ import kotlinx.coroutines.delay
 /*
  * Mission assist: walks through a workout one set at a time. Shows the exercise, the weight and reps to
  * hit (adjustable), then counts down the rest: the set rest within an exercise, the longer between-exercise
- * rest after its last set. ◀ / ▶ step back or forward if you tapped by mistake.
+ * rest after its last set. Supersets go round by round with no rest between their exercises, then the
+ * round rest. ◀ / ▶ step back or forward if you tapped by mistake.
  */
 
 private fun clock(ms: Long): String {
@@ -55,7 +56,11 @@ private fun clock(ms: Long): String {
 @Composable
 fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: () -> Unit) {
     val metric = vm.profile.metric
-    val steps = remember(plan) { plan.lifts.flatMapIndexed { li, l -> l.sets.indices.map { si -> li to si } } }
+    val ids = remember(plan) { plan.lifts.map { it.superset } }
+    val steps = remember(plan) { Supersets.order(plan.lifts.map { it.sets.size }, ids) }
+    val groups = remember(plan) { Supersets.groups(ids) }
+    val letters = remember(plan) { Supersets.letters(ids) }
+    fun groupOf(li: Int) = groups.first { li in it }
     var sets by remember(plan) { mutableStateOf(plan.lifts.map { it.sets }) }
     var step by remember { mutableStateOf(0) }
     var done by remember { mutableStateOf(setOf<Int>()) }
@@ -74,7 +79,8 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
         if (i !in steps.indices) return ""
         val (li, si) = steps[i]
         val s = sets[li][si]
-        return "${plan.lifts[li].exercise} · set ${si + 1} · " + (if (s.kg > 0) weightText(s.kg, metric) else "body weight") + " × ${s.reps}"
+        return "${plan.lifts[li].exercise} · set ${si + 1} · " + (if (s.kg > 0) weightText(s.kg, metric) else "body weight") +
+            if (plan.lifts[li].toFailure) " × to failure" else " × ${s.reps}"
     }
     fun startRest(end: Long) { restEnd = end; RestAlarm.schedule(end, plan.name, nextLabel(step)) }
     fun stopRest() { if (restEnd != null) RestAlarm.cancel(); restEnd = null }
@@ -94,14 +100,24 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
     }
 
     fun specFor(exercise: String) = routine?.exercises?.firstOrNull { it.exercise.equals(exercise, true) }
-    /** Rest after finishing step [i]: set rest, or the longer between-exercise rest after an exercise's last set. */
+    fun setRest(li: Int): Int { val l = plan.lifts[li]; return l.rest ?: specFor(l.exercise)?.restSecs ?: Rest.betweenSets(l.exercise) }
+    fun exerciseRest(li: Int): Int { val l = plan.lifts[li]; return l.restAfter ?: specFor(l.exercise)?.restAfterSecs ?: Rest.betweenExercises(l.exercise) }
+    /**
+     * Rest after finishing step [i]. One exercise: set rest, then the longer rest after its last set.
+     * Superset: none between its exercises; after each round the last exercise's set rest; after the final
+     * round the last exercise's "rest before next exercise".
+     */
     fun restAfter(i: Int): Int {
         val (li, si) = steps[i]
-        val lift = plan.lifts[li]
-        val ex = lift.exercise
-        val spec = specFor(ex)
-        return if (si < lift.sets.lastIndex) lift.rest ?: spec?.restSecs ?: Rest.betweenSets(ex)
-        else lift.restAfter ?: spec?.restAfterSecs ?: Rest.betweenExercises(ex)
+        val g = groupOf(li)
+        val next = steps.getOrNull(i + 1) ?: return 0
+        val sameGroup = next.first in g
+        return when {
+            !sameGroup -> exerciseRest(g.last())
+            g.size == 1 -> setRest(li)
+            next.second == si -> 0                // same round: straight into the next exercise
+            else -> setRest(g.last())             // end of a round
+        }
     }
     fun complete() {
         done = done + step
@@ -148,11 +164,13 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
                 end != null -> {
                     val (li, si) = steps[step]
                     val next = sets[li][si]
+                    val prevLi = steps.getOrNull(step - 1)?.first
                     RestPanel(
                         left = end - now, total = restTotal * 1000L,
-                        betweenExercises = si == 0,
+                        betweenExercises = prevLi == null || prevLi !in groupOf(li),
                         nextText = "${plan.lifts[li].exercise} · set ${si + 1} of ${sets[li].size} · " +
-                            (if (next.kg > 0) weightText(next.kg, metric) else "body weight") + " × ${next.reps}",
+                            (if (next.kg > 0) weightText(next.kg, metric) else "body weight") +
+                            if (plan.lifts[li].toFailure) " × to failure" else " × ${next.reps}",
                         onAdd = { s -> startRest((restEnd ?: nowMillis()) + s * 1000L); if (s > 0) restTotal += s },
                         onSkip = { stopRest() },
                     )
@@ -161,12 +179,18 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
                     val (li, si) = steps[step]
                     val ex = plan.lifts[li].exercise
                     val cur = sets[li][si]
+                    val g = groupOf(li)
+                    val failure = plan.lifts[li].toFailure
                     val inc = if (metric) 2.5 else toKg(5.0, false)
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         ShipCard(Modifier.fillMaxWidth(), border = Lofi.Lavender) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
+                                        letters[li]?.let { l ->
+                                            Text("SUPERSET $l · ${g.indexOf(li) + 1} of ${g.size} · round ${si + 1}",
+                                                style = MaterialTheme.typography.labelMedium, color = Lofi.Butter)
+                                        }
                                         Text(ex, style = MaterialTheme.typography.headlineSmall, color = Lofi.Lavender)
                                         Text("Set ${si + 1} of ${sets[li].size}" + (if (step in done) " · done" else ""),
                                             style = MaterialTheme.typography.titleSmall, color = Lofi.Muted)
@@ -181,8 +205,12 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
                                     onMinus = { editSet(li, si) { it.copy(kg = (it.kg - inc).coerceAtLeast(0.0)) } },
                                     onPlus = { editSet(li, si) { it.copy(kg = it.kg + inc) } },
                                 )
+                                if (failure) Text(
+                                    "TO FAILURE — keep going until you can't do another clean rep, then set the reps you got.",
+                                    style = MaterialTheme.typography.bodyMedium, color = Lofi.Peach,
+                                )
                                 Stepper(
-                                    label = "REPS",
+                                    label = if (failure) "REPS DONE" else "REPS",
                                     value = "${cur.reps}",
                                     onMinus = { editSet(li, si) { it.copy(reps = (it.reps - 1).coerceAtLeast(1)) } },
                                     onPlus = { editSet(li, si) { it.copy(reps = it.reps + 1) } },
@@ -191,9 +219,16 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
                                     Text("Last time: " + Exercises.describe(LiftLog(ex, last), metric), style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
                                 }
                                 val rest = restAfter(step)
+                                val nxt = steps.getOrNull(step + 1)
                                 Text(
-                                    if (si < sets[li].lastIndex) "Then rest ${Rest.label(rest)}" else if (step < steps.lastIndex) "Last set · then ${Rest.label(rest)} before the next exercise" else "Last set of the mission",
-                                    style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
+                                    when {
+                                        nxt == null -> "Last set of the mission"
+                                        nxt.first in g && rest == 0 -> "Superset: straight into ${plan.lifts[nxt.first].exercise}, no rest"
+                                        nxt.first in g && g.size > 1 -> "End of round ${si + 1} · then rest ${Rest.label(rest)}"
+                                        nxt.first in g -> "Then rest ${Rest.label(rest)}"
+                                        else -> "Last set · then ${Rest.label(rest)} before the next exercise"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall, color = if (nxt != null && nxt.first in g && rest == 0) Lofi.Butter else Lofi.Muted,
                                 )
                             }
                         }

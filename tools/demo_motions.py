@@ -381,6 +381,40 @@ front('COPENHAGEN', [F((0, -.27), 103, upper=-2, fore=-20, zf=75, upper2=178, fo
                      F((0, -.28), 104, upper=-2, fore=-20, zf=75, upper2=178, fore2=176, thigh=-71, shin=-56, thigh2=88, shin2=88, beats=1.5, rest=.6)],
       [FLOOR, rect(-.64, -.31, -.38, -.27, 'pad'), rect(-.62, -.27, -.60, 0), rect(-.42, -.27, -.40, 0)], hold=True)
 
+# ============================================================== cable delts
+# Reverse cable crossover (rear delt fly): pulleys at shoulder height, cables crossed (right hand holds the
+# left cable). Arms slightly bent, sweep from crossed in front out to a T, squeeze the rear delts.
+front('CABLE_REAR_FLY', [F((0, FY), 180, upper=95, fore=-105, zu=58, zf=45, thigh=6, shin=0, rest=.1),
+                         F((0, FY), 180, upper=92, fore=97, thigh=6, shin=0, beats=1.0, rest=.3)],
+      [FLOOR, pulley(-.50, -1.18, 'hand'), pulley(.50, -1.18, 'hand2')])
+# Cable shoulder press: low pulleys just behind, handles at the shoulders, press straight up.
+side('CABLE_PRESS', [K((0, Y0), 180, flat(0), arm=trel(.08, .015), rest=.15),
+                     K((0, Y0), 180, flat(0), arm=trel(.0, .305), beats=1.1, rest=.2)], [FLOOR, pulley(-.24, -.03)])
+# Cable external rotation (rotator cuff): elbow pinned at your side, bent 90°, pulley at elbow height on the
+# other side; rotate the forearm out away from your belly, keep the elbow still.
+front('CABLE_EXT_ROT', [F((0, FY), 180, upper=4, fore=-88, zf=35, upper2=6, fore2=4, rest=.1),
+                        F((0, FY), 180, upper=6, fore=72, zf=35, upper2=6, fore2=4, beats=1.0, rest=.3)],
+      [FLOOR, pulley(-.52, -.80, 'hand')])
+
+# ============================================================== gymnastic rings
+# Same body positions as the bar / floor versions; the rings and straps are drawn by the app (Equip.RINGS).
+def ring(name, base, props=None):
+    m = dict(M[base]); m['props'] = list(props) if props is not None else [FLOOR]; M[name] = m
+ring('RING_DIP', 'DIP')
+ring('RING_PUSHUP', 'PUSHUP')
+ring('RING_ROW', 'INV_ROW')
+ring('RING_PULLUP', 'PULLUP')
+ring('RING_MUSCLE_UP', 'MUSCLE_UP')
+ring('RING_FRONT_LEVER', 'FRONT_LEVER')
+ring('RING_HANG_KNEE', 'HANG_KNEE_RAISE')
+ring('RING_HANG_LEG', 'HANG_LEG_RAISE')
+# Support hold: top of a dip, arms locked, rings turned out a little, body straight.
+side('RING_SUPPORT', [K(hip_below((-.015, -.925), 176), 176, leg(-4, -6, 110), arm=hand(*DH), rest=.6),
+                      K(hip_below((-.015, -.93), 176), 176, leg(-4, -6, 110), arm=hand(*DH), beats=1.5, rest=.6)], [FLOOR], hold=True)
+# L-sit on rings: in support, legs straight out level with the hips.
+side('RING_LSIT', [K(hip_below((-.02, -.925), 178), 178, leg(90, 0, 150), arm=hand(*DH), rest=.6),
+                   K(hip_below((-.02, -.93), 178), 178, leg(92, 0, 150), arm=hand(*DH), beats=1.5, rest=.6)], [FLOOR], hold=True)
+
 if __name__ == '__main__':
     for n, m in M.items():
         bad = check(m['frames']) if m['view'] == 'side' else []

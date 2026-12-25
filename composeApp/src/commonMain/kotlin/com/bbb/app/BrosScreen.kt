@@ -563,7 +563,7 @@ private fun FriendRoutines(vm: MainViewModel, f: MainViewModel.Friend, first: St
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(r.name, style = MaterialTheme.typography.titleSmall, color = Him)
-                        Text(r.exercises.joinToString(" · ") { "${it.exercise} ${it.sets}×${it.reps}" }, style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                        Text(r.exercises.joinToString(" · ") { "${it.exercise} ${it.sets}×${it.repsText}" }, style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
                     }
                     TextButton(onClick = {
                         val name = if (vm.routines.any { it.name.equals(r.name, true) }) "${r.name} ($first)" else r.name
