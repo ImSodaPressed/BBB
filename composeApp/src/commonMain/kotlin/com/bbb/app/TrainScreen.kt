@@ -325,7 +325,7 @@ fun RecordsCard(vm: MainViewModel) {
 
 // ---------------------------------------------------------------- workout editor
 
-private data class SetText(val reps: String, val weight: String)
+private data class SetText(val reps: String, val weight: String, val failure: Boolean = false)
 private data class LiftText(
     val exercise: String, val sets: List<SetText>, val rest: Int, val restAfter: Int,
     /** Superset with the next exercise (no rest between them). */
@@ -333,22 +333,62 @@ private data class LiftText(
     val toFailure: Boolean = false,
 )
 
-/** "⛓ Superset with next" and "To failure" switches under an exercise. */
+/** "F": this set goes to failure instead of a rep target. */
 @Composable
-private fun SetStyleChips(toFailure: Boolean, onFailure: (Boolean) -> Unit, linkNext: Boolean?, onLink: (Boolean) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(selected = toFailure, onClick = { onFailure(!toFailure) },
-            label = { Text(if (toFailure) "✓ To failure" else "To failure") })
-        if (linkNext != null) FilterChip(selected = linkNext, onClick = { onLink(!linkNext) },
-            label = { Text(if (linkNext) "⛓ Superset with next" else "Superset with next") })
-    }
+private fun FailToggle(on: Boolean, onToggle: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        Modifier.size(40.dp).clip(shape).background(if (on) Lofi.Peach else Lofi.Panel)
+            .border(1.dp, if (on) Lofi.Peach else Lofi.Line, shape).clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) { Text("F", style = MaterialTheme.typography.titleMedium, color = if (on) Lofi.Night else Lofi.Muted) }
 }
 
-/** Shown between two exercises in a superset instead of a rest timer. */
+/**
+ * Reps box. With [failure] on it says "Failure" instead of a number; in a log ([canTypeDone]) you can
+ * still type the reps you got.
+ */
 @Composable
-private fun SupersetLink(letter: String?) {
-    Text("⛓ SUPERSET ${letter ?: ""} · straight into the next exercise, no rest",
-        style = MaterialTheme.typography.labelMedium, color = Lofi.Butter, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp))
+private fun RepsField(value: String, failure: Boolean, canTypeDone: Boolean, modifier: Modifier, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = if (failure && !canTypeDone) "Failure" else value,
+        onValueChange = onChange,
+        singleLine = true,
+        enabled = !failure || canTypeDone,
+        placeholder = { if (failure) Text("Fail", color = Lofi.Peach) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = modifier,
+    )
+}
+
+/** Explains a superset in one line. */
+@Composable
+private fun SupersetHint() {
+    Text("One set of each exercise back to back with no rest, then rest, then the next set.",
+        style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+}
+
+/** "3 × 10 @ 135 lb · to failure" style one-liner for a lift being edited. */
+private fun setsSummary(l: LiftText, metric: Boolean): String {
+    val done = l.sets.mapNotNull { s ->
+        val reps = s.reps.trim().toIntOrNull()?.takeIf { it > 0 } ?: if (s.failure) 0 else null
+        reps?.let { LiftSet(it, s.weight.num()?.let { w -> toKg(w, metric) } ?: 0.0, s.failure) }
+    }
+    return if (done.isEmpty()) "No sets yet" else Exercises.describe(LiftLog("", done), metric).trim()
+}
+
+/** Superset members all get the same number of sets (rounds): copies of their last set fill any gaps. */
+private fun padSupersets(lifts: List<LiftText>): List<LiftText> {
+    val ids = Supersets.idsFromLinks(lifts.mapIndexed { i, l -> l.linkNext && i < lifts.lastIndex })
+    val out = lifts.toMutableList()
+    Supersets.groups(ids).filter { it.size > 1 }.forEach { g ->
+        val rounds = g.maxOf { out[it].sets.size }
+        g.forEach { i ->
+            val l = out[i]
+            if (l.sets.size < rounds) out[i] = l.copy(sets = l.sets + List(rounds - l.sets.size) { l.sets.lastOrNull() ?: SetText("8", "") })
+        }
+    }
+    return out
 }
 
 /** Rest time with − / + in 15-second steps; shows the suggested time and lets you go back to it. */
@@ -383,13 +423,19 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
     var name by remember { mutableStateOf(initial.name) }
     var lifts by remember {
         val links = Supersets.linksFromIds(initial.lifts.map { it.superset })
-        mutableStateOf(initial.lifts.mapIndexed { i, l -> LiftText(l.exercise, l.sets.map { SetText(it.reps.toString(), w(it.kg)) },
-            l.rest ?: Rest.betweenSets(l.exercise), l.restAfter ?: Rest.betweenExercises(l.exercise), links[i], l.toFailure) })
+        mutableStateOf(padSupersets(initial.lifts.mapIndexed { i, l ->
+            LiftText(l.exercise, l.sets.map { st ->
+                val fail = st.failure || l.toFailure
+                SetText(if (fail && st.reps <= 0) "" else st.reps.toString(), w(st.kg), fail)
+            }, l.rest ?: Rest.betweenSets(l.exercise), l.restAfter ?: Rest.betweenExercises(l.exercise), links[i])
+        }))
     }
     var cardio by remember { mutableStateOf(initial.cardio) }
     var minutes by remember { mutableStateOf(initial.minutes?.toString() ?: "") }
     var notes by remember { mutableStateOf(initial.notes) }
     var picking by remember { mutableStateOf(false) }
+    /** When set, the picked exercise joins this superset (lift indices) instead of going at the end. */
+    var addTo by remember { mutableStateOf<List<Int>?>(null) }
     var addingCardio by remember { mutableStateOf(false) }
     var demoFor by remember { mutableStateOf<ExerciseInfo?>(null) }
     /** Only one exercise is open for editing at a time; the rest show a one-line summary. */
@@ -401,9 +447,10 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
         name = name.trim().ifBlank { "Workout" },
         lifts = lifts.zip(ssIds()).map { (l, id) ->
             LiftLog(l.exercise, l.sets.mapNotNull { s ->
-                val reps = s.reps.trim().toIntOrNull() ?: return@mapNotNull null
-                if (reps <= 0) null else LiftSet(reps, s.weight.num()?.let { toKg(it, metric) } ?: 0.0)
-            }, l.restOrNull(), l.restAfterOrNull(), id, l.toFailure)
+                // a to-failure set counts even if the reps weren't typed
+                val reps = s.reps.trim().toIntOrNull() ?: if (s.failure) 0 else return@mapNotNull null
+                if (reps <= 0 && !s.failure) null else LiftSet(reps.coerceAtLeast(0), s.weight.num()?.let { toKg(it, metric) } ?: 0.0, s.failure)
+            }, l.restOrNull(), l.restAfterOrNull(), id)
         }.filter { it.sets.isNotEmpty() },
         cardio = cardio,
         minutes = minutes.trim().toIntOrNull(),
@@ -430,91 +477,157 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
             PixelButton("▶ Mission assist", outlined = true, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(), onClick = {
                 // planned sets (even ones with no reps typed yet) go to the assistant
                 onAssist(initial.copy(name = name.trim().ifBlank { "Workout" }, lifts = lifts.zip(ssIds()).map { (l, id) ->
-                    LiftLog(l.exercise, l.sets.map { st -> LiftSet(st.reps.trim().toIntOrNull() ?: 8, st.weight.num()?.let { toKg(it, metric) } ?: 0.0) },
-                        l.restOrNull(), l.restAfterOrNull(), id, l.toFailure)
+                    LiftLog(l.exercise, l.sets.map { st ->
+                        LiftSet(st.reps.trim().toIntOrNull() ?: if (st.failure) 0 else 8, st.weight.num()?.let { toKg(it, metric) } ?: 0.0, st.failure)
+                    }, l.restOrNull(), l.restAfterOrNull(), id)
                 }.filter { it.sets.isNotEmpty() }, cardio = cardio))
             })
         }
-        itemsIndexed(lifts) { i, l ->
-            val letters = Supersets.letters(ssIds())
-            val inSuperset = letters[i] != null
-            val prevLinked = i > 0 && lifts[i - 1].linkNext
-            fun remove() {
-                lifts = lifts.filterIndexed { k, _ -> k != i }
-                open = when { open == i -> -1; open > i -> open - 1; else -> open }
+        val groups = Supersets.groups(ssIds())
+        val letters = Supersets.letters(ssIds())
+        itemsIndexed(groups) { gi, g ->
+            fun editSet(i: Int, si: Int, f: (SetText) -> SetText) = updateLift(i) { it.copy(sets = it.sets.mapIndexed { k, x -> if (k == si) f(x) else x }) }
+            /** Removes one exercise; if it was a superset's last, the one before takes over its rest times. */
+            fun removeLift(i: Int) {
+                val l = lifts[i]
+                val list = lifts.toMutableList()
+                if (!l.linkNext && i > 0 && list[i - 1].linkNext) list[i - 1] = list[i - 1].copy(linkNext = false, rest = l.rest, restAfter = l.restAfter)
+                list.removeAt(i)
+                lifts = list
+                open = when { open > i -> open - 1; open == i && g.size == 1 -> -1; else -> open }
             }
+            fun removeGroup() {
+                lifts = lifts.filterIndexed { k, _ -> k !in g }
+                open = when { open in g -> -1; open > g.last() -> open - g.size; else -> open }
+            }
+            val isOpen = open in g
+            val last = lifts[g.last()]
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (open != i) {
-                // collapsed: tap to open it for editing
-                PixelPanel(Modifier.fillMaxWidth().clickable { open = i }, border = Lofi.Border) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            letters[i]?.let { Text("SUPERSET $it", style = MaterialTheme.typography.labelSmall, color = Lofi.Butter) }
-                            Text("▸ " + l.exercise.uppercase(), style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender)
-                            val done = l.sets.mapNotNull { s ->
-                                s.reps.trim().toIntOrNull()?.takeIf { it > 0 }?.let { LiftSet(it, s.weight.num()?.let { w -> toKg(w, metric) } ?: 0.0) }
-                            }
-                            Text(
-                                if (done.isEmpty()) "No sets yet · tap to edit"
-                                else Exercises.describe(LiftLog("", done), metric).trim() + (if (l.toFailure) " · to failure" else "") + " · tap to edit",
-                                style = MaterialTheme.typography.bodySmall, color = Lofi.Muted,
-                            )
-                        }
-                        IconButton(onClick = { remove() }) { Icon(Icons.Filled.Close, "Remove exercise", tint = Lofi.Muted) }
-                    }
-                }
-            } else PixelPanel(Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("▾ " + l.exercise.uppercase(), style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender,
-                            modifier = Modifier.weight(1f).clickable { open = -1 })
-                        ExerciseCatalog.find(l.exercise)?.let { info ->
-                            TextButton(onClick = { demoFor = info }) { Text("▶ DEMO", style = MaterialTheme.typography.labelLarge, color = Lofi.Lavender) }
-                        }
-                        IconButton(onClick = { remove() }) { Icon(Icons.Filled.Close, "Remove exercise", tint = Lofi.Muted) }
-                    }
-                    val last = vm.lastSets(l.exercise)?.takeIf { isNew || initial.lifts.none { it.exercise == l.exercise } }
-                    if (last != null) {
-                        Text("Last time: " + Exercises.describe(LiftLog("", last), metric).trim(), style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
-                    }
-                    letters[i]?.let { Text("SUPERSET $it", style = MaterialTheme.typography.labelMedium, color = Lofi.Butter) }
-                    SetStyleChips(
-                        toFailure = l.toFailure, onFailure = { v -> updateLift(i) { it.copy(toFailure = v) } },
-                        linkNext = if (i < lifts.lastIndex) l.linkNext else null, onLink = { v -> updateLift(i) { it.copy(linkNext = v) } },
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("SET", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted, modifier = Modifier.width(36.dp))
-                        Text(if (l.toFailure) "REPS DONE" else "REPS", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted, modifier = Modifier.weight(1f))
-                        Text("WEIGHT (${unit(metric).uppercase()})", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted, modifier = Modifier.weight(1f))
-                        Spacer(Modifier.width(40.dp))
-                    }
-                    l.sets.forEachIndexed { si, s ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("${si + 1}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(30.dp))
-                            OutlinedTextField(s.reps, { v -> updateLift(i) { it.copy(sets = it.sets.mapIndexed { k, x -> if (k == si) x.copy(reps = v) else x }) } },
-                                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                            OutlinedTextField(s.weight, { v -> updateLift(i) { it.copy(sets = it.sets.mapIndexed { k, x -> if (k == si) x.copy(weight = v) else x }) } },
-                                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
-                                placeholder = { Text("body") })
-                            IconButton(onClick = { updateLift(i) { it.copy(sets = it.sets.filterIndexed { k, _ -> k != si }) } }, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.Filled.Close, "Remove set", tint = Lofi.Muted)
+                if (g.size == 1) {
+                    val i = g[0]
+                    val l = lifts[i]
+                    if (!isOpen) {
+                        // collapsed: tap to open it for editing
+                        PixelPanel(Modifier.fillMaxWidth().clickable { open = i }, border = Lofi.Border) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("▸ " + l.exercise.uppercase(), style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender)
+                                    Text(setsSummary(l, metric) + " · tap to edit", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                                }
+                                IconButton(onClick = { removeLift(i) }) { Icon(Icons.Filled.Close, "Remove exercise", tint = Lofi.Muted) }
                             }
                         }
+                    } else PixelPanel(Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("▾ " + l.exercise.uppercase(), style = MaterialTheme.typography.titleMedium, color = Lofi.Lavender,
+                                    modifier = Modifier.weight(1f).clickable { open = -1 })
+                                ExerciseCatalog.find(l.exercise)?.let { info ->
+                                    TextButton(onClick = { demoFor = info }) { Text("▶ DEMO", style = MaterialTheme.typography.labelLarge, color = Lofi.Lavender) }
+                                }
+                                IconButton(onClick = { removeLift(i) }) { Icon(Icons.Filled.Close, "Remove exercise", tint = Lofi.Muted) }
+                            }
+                            val lastTime = vm.lastSets(l.exercise)?.takeIf { isNew || initial.lifts.none { it.exercise == l.exercise } }
+                            if (lastTime != null) {
+                                Text("Last time: " + Exercises.describe(LiftLog("", lastTime), metric).trim(), style = MaterialTheme.typography.bodySmall, color = Lofi.Muted)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("SET", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted, modifier = Modifier.width(36.dp))
+                                Text("REPS · F = to failure", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted, modifier = Modifier.weight(1.3f))
+                                Text("WEIGHT (${unit(metric).uppercase()})", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted, modifier = Modifier.weight(1f))
+                                Spacer(Modifier.width(40.dp))
+                            }
+                            l.sets.forEachIndexed { si, st ->
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("${si + 1}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(30.dp))
+                                    RepsField(st.reps, st.failure, canTypeDone = true, modifier = Modifier.weight(1f)) { v -> editSet(i, si) { it.copy(reps = v) } }
+                                    FailToggle(st.failure) { editSet(i, si) { it.copy(failure = !it.failure) } }
+                                    OutlinedTextField(st.weight, { v -> editSet(i, si) { it.copy(weight = v) } },
+                                        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
+                                        placeholder = { Text("body") })
+                                    IconButton(onClick = { updateLift(i) { it.copy(sets = it.sets.filterIndexed { k, _ -> k != si }) } }, modifier = Modifier.size(40.dp)) {
+                                        Icon(Icons.Filled.Close, "Remove set", tint = Lofi.Muted)
+                                    }
+                                }
+                            }
+                            PixelButton("+ Set", outlined = true, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(), onClick = {
+                                updateLift(i) { it.copy(sets = it.sets + (it.sets.lastOrNull() ?: SetText("8", ""))) }
+                            })
+                            RestStepper("REST BETWEEN SETS", l.rest, Rest.betweenSets(l.exercise), Lofi.Mint) { v -> updateLift(i) { it.copy(rest = v) } }
+                            PixelButton("⛓ Make a superset (add an exercise)", outlined = true, color = Lofi.Butter, modifier = Modifier.fillMaxWidth(),
+                                onClick = { addTo = g; picking = true })
+                        }
                     }
-                    PixelButton("+ Set", outlined = true, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(), onClick = {
-                        updateLift(i) { it.copy(sets = it.sets + (it.sets.lastOrNull() ?: SetText("8", ""))) }
-                    })
-                    // in a superset only the last exercise's rest is used: it's the rest between rounds
-                    if (!l.linkNext || i == lifts.lastIndex) {
-                        RestStepper(if (prevLinked) "REST BETWEEN ROUNDS" else "REST BETWEEN SETS", l.rest, Rest.betweenSets(l.exercise), Lofi.Mint) { v -> updateLift(i) { it.copy(rest = v) } }
+                } else {
+                    // a superset: one block, sets are rounds of every exercise
+                    val rounds = g.maxOf { lifts[it].sets.size }
+                    val title = "SUPERSET ${letters[g[0]] ?: ""} · $rounds ${if (rounds == 1) "set" else "sets"}"
+                    if (!isOpen) {
+                        PixelPanel(Modifier.fillMaxWidth().clickable { open = g[0] }, border = Lofi.Butter) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("▸ $title", style = MaterialTheme.typography.titleMedium, color = Lofi.Butter)
+                                    g.forEach { k -> Text("${lifts[k].exercise} · ${setsSummary(lifts[k], metric)}", style = MaterialTheme.typography.bodySmall, color = Lofi.Muted) }
+                                }
+                                IconButton(onClick = { removeGroup() }) { Icon(Icons.Filled.Close, "Remove superset", tint = Lofi.Muted) }
+                            }
+                        }
+                    } else PixelPanel(Modifier.fillMaxWidth(), border = Lofi.Butter) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("▾ $title", style = MaterialTheme.typography.titleMedium, color = Lofi.Butter, modifier = Modifier.weight(1f).clickable { open = -1 })
+                                IconButton(onClick = { removeGroup() }) { Icon(Icons.Filled.Close, "Remove superset", tint = Lofi.Muted) }
+                            }
+                            SupersetHint()
+                            g.forEachIndexed { n, k ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${n + 1}. ${lifts[k].exercise}", style = MaterialTheme.typography.titleSmall, color = Lofi.Lavender, modifier = Modifier.weight(1f))
+                                    ExerciseCatalog.find(lifts[k].exercise)?.let { info ->
+                                        TextButton(onClick = { demoFor = info }) { Text("▶ DEMO", style = MaterialTheme.typography.labelMedium, color = Lofi.Lavender) }
+                                    }
+                                    IconButton(onClick = { removeLift(k) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Close, "Remove from superset", tint = Lofi.Muted) }
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("REPS · F = to failure", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted, modifier = Modifier.weight(1f))
+                                Text("WEIGHT (${unit(metric).uppercase()})", style = MaterialTheme.typography.labelMedium, color = Lofi.Muted)
+                            }
+                            for (r in 0 until rounds) {
+                                Text("SET ${r + 1}", style = MaterialTheme.typography.labelLarge, color = Lofi.Butter)
+                                g.forEachIndexed { n, k ->
+                                    val st = lifts[k].sets.getOrNull(r) ?: return@forEachIndexed
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("${n + 1}. ${lifts[k].exercise}", style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        RepsField(st.reps, st.failure, canTypeDone = true, modifier = Modifier.width(68.dp)) { v -> editSet(k, r) { it.copy(reps = v) } }
+                                        FailToggle(st.failure) { editSet(k, r) { it.copy(failure = !it.failure) } }
+                                        OutlinedTextField(st.weight, { v -> editSet(k, r) { it.copy(weight = v) } }, singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.width(76.dp),
+                                            placeholder = { Text("body") })
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PixelButton("+ Set", outlined = true, color = Lofi.Butter, modifier = Modifier.weight(1f), onClick = {
+                                    g.forEach { k -> updateLift(k) { it.copy(sets = it.sets + (it.sets.lastOrNull() ?: SetText("8", ""))) } }
+                                })
+                                PixelButton("− Set", outlined = true, color = Lofi.Muted, modifier = Modifier.weight(1f), enabled = rounds > 1, onClick = {
+                                    g.forEach { k -> updateLift(k) { it.copy(sets = it.sets.dropLast(1)) } }
+                                })
+                            }
+                            PixelButton("+ Add exercise to superset", outlined = true, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(),
+                                onClick = { addTo = g; picking = true })
+                            RestStepper("REST BETWEEN SETS", last.rest, Rest.betweenSets(last.exercise), Lofi.Mint) { v -> updateLift(g.last()) { it.copy(rest = v) } }
+                            TextButton(onClick = { g.forEach { k -> updateLift(k) { it.copy(linkNext = false) } } }) {
+                                Text("Break up superset", color = Lofi.Muted)
+                            }
+                        }
                     }
                 }
-            }
-            if (i < lifts.lastIndex) {
-                if (l.linkNext) SupersetLink(letters[i])
-                // the break before the next exercise: a bit longer, for walking over and setting up
-                else RestStepper("↓ REST BEFORE NEXT EXERCISE", l.restAfter, Rest.betweenExercises(l.exercise), Lofi.Peach) { v -> updateLift(i) { it.copy(restAfter = v) } }
-            }
+                if (gi < groups.lastIndex) {
+                    // the break before the next exercise: a bit longer, for walking over and setting up
+                    RestStepper("↓ REST BEFORE NEXT EXERCISE", last.restAfter, Rest.betweenExercises(last.exercise), Lofi.Peach) { v -> updateLift(g.last()) { it.copy(restAfter = v) } }
+                }
             }
         }
         item {
@@ -558,7 +671,7 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
                         val w = build()
                         val existing = vm.routines.firstOrNull { it.name.equals(w.name, true) }
                         onSaveRoutine(Routine(existing?.id ?: vm.newId(), w.name, w.lifts.map { l ->
-                            RoutineExercise(l.exercise, l.sets.size, l.sets.first().reps, l.sets.first().kg.takeIf { it > 0 }, l.rest, l.restAfter, l.superset, l.toFailure)
+                            RoutineExercise(l.exercise, l.sets.size, l.sets.first().reps.takeIf { it > 0 } ?: 8, l.sets.first().kg.takeIf { it > 0 }, l.rest, l.restAfter, l.superset, l.sets.first().failure)
                         }))
                     })
                 }
@@ -568,12 +681,25 @@ private fun WorkoutEditor(vm: MainViewModel, initial: Workout, onClose: () -> Un
     }
 
     if (picking) {
-        ExercisePicker(onDismiss = { picking = false }) { ex ->
+        ExercisePicker(onDismiss = { picking = false; addTo = null }) { ex ->
             picking = false
             val prev = vm.lastSets(ex)
-            val sets = prev?.map { SetText(it.reps.toString(), w(it.kg)) } ?: List(3) { SetText("8", "") }
-            lifts = lifts + LiftText(ex, sets, Rest.betweenSets(ex), Rest.betweenExercises(ex))
-            open = lifts.lastIndex   // the new one opens; the previous one folds up
+            val g = addTo
+            addTo = null
+            if (g != null && g.last() < lifts.size) {
+                // join the superset: same number of sets, it becomes the last exercise (so it carries the rest times)
+                val lastIdx = g.last()
+                val old = lifts[lastIdx]
+                val rounds = g.maxOf { lifts[it].sets.size }
+                val sets = List(rounds) { r -> (prev?.getOrNull(r) ?: prev?.lastOrNull())?.let { SetText(it.reps.toString(), w(it.kg)) } ?: SetText("8", "") }
+                lifts = lifts.take(lastIdx) + old.copy(linkNext = true) +
+                    LiftText(ex, sets, old.rest, old.restAfter) + lifts.drop(lastIdx + 1)
+                open = g.first()
+            } else {
+                val sets = prev?.map { SetText(it.reps.toString(), w(it.kg)) } ?: List(3) { SetText("8", "") }
+                lifts = lifts + LiftText(ex, sets, Rest.betweenSets(ex), Rest.betweenExercises(ex))
+                open = lifts.lastIndex   // the new one opens; the previous one folds up
+            }
         }
     }
     demoFor?.let { ExerciseDemoDialog(it, onDismiss = { demoFor = null }) }
@@ -816,8 +942,19 @@ fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
         })
     }
     var picking by remember { mutableStateOf(false) }
+    /** When set, the picked exercise joins this superset (row indices) instead of going at the end. */
+    var addTo by remember { mutableStateOf<List<Int>?>(null) }
     val exists = vm.routines.any { it.id == initial.id }
     fun update(i: Int, f: (RoutineText) -> RoutineText) { rows = rows.mapIndexed { k, r -> if (k == i) f(r) else r } }
+    fun ids() = Supersets.idsFromLinks(rows.mapIndexed { k, x -> x.linkNext && k < rows.lastIndex })
+    /** Removes one exercise; if it was a superset's last, the one before takes over its rest times. */
+    fun removeRow(i: Int) {
+        val r = rows[i]
+        val list = rows.toMutableList()
+        if (!r.linkNext && i > 0 && list[i - 1].linkNext) list[i - 1] = list[i - 1].copy(linkNext = false, rest = r.rest, restAfter = r.restAfter)
+        list.removeAt(i)
+        rows = list
+    }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         PixelPanel(Modifier.fillMaxWidth().padding(12.dp), fill = Lofi.Night) {
@@ -829,37 +966,65 @@ fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
                     }
                 }
                 item { OutlinedTextField(name, { name = it }, label = { Text("Name (e.g. Push day)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                itemsIndexed(rows) { i, r ->
-                    val letters = Supersets.letters(Supersets.idsFromLinks(rows.mapIndexed { k, x -> x.linkNext && k < rows.lastIndex }))
-                    val prevLinked = i > 0 && rows[i - 1].linkNext
+                val groups = Supersets.groups(ids())
+                val letters = Supersets.letters(ids())
+                itemsIndexed(groups) { gi, g ->
+                    val last = rows[g.last()]
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        letters[i]?.let { Text("SUPERSET $it", style = MaterialTheme.typography.labelSmall, color = Lofi.Butter) }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(r.exercise, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { rows = rows.filterIndexed { k, _ -> k != i } }) { Icon(Icons.Filled.Close, "Remove", tint = Lofi.Muted) }
+                        if (g.size == 1) {
+                            val i = g[0]
+                            val r = rows[i]
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(r.exercise, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { removeRow(i) }) { Icon(Icons.Filled.Close, "Remove", tint = Lofi.Muted) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedTextField(r.sets, { v -> update(i) { it.copy(sets = v) } }, label = { Text("Sets") }, singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                                RepsField(r.reps, r.toFailure, canTypeDone = false, modifier = Modifier.weight(1.2f)) { v -> update(i) { it.copy(reps = v) } }
+                                FailToggle(r.toFailure) { update(i) { it.copy(toFailure = !it.toFailure) } }
+                                OutlinedTextField(r.weight, { v -> update(i) { it.copy(weight = v) } }, label = { Text(unit(metric)) }, singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                            }
+                            Text("F = to failure instead of a rep count", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
+                            RestStepper("REST BETWEEN SETS", r.rest, Rest.betweenSets(r.exercise), Lofi.Mint) { v -> update(i) { it.copy(rest = v) } }
+                            PixelButton("⛓ Make a superset (add an exercise)", outlined = true, color = Lofi.Butter, modifier = Modifier.fillMaxWidth(),
+                                onClick = { addTo = g; picking = true })
+                        } else {
+                            // a superset: shared number of sets, each exercise has its own reps (or failure) and weight
+                            PixelPanel(Modifier.fillMaxWidth(), border = Lofi.Butter) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("SUPERSET ${letters[g[0]] ?: ""}", style = MaterialTheme.typography.titleMedium, color = Lofi.Butter, modifier = Modifier.weight(1f))
+                                        OutlinedTextField(rows[g[0]].sets, { v -> g.forEach { k -> update(k) { it.copy(sets = v) } } }, label = { Text("Sets") },
+                                            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(90.dp))
+                                    }
+                                    SupersetHint()
+                                    g.forEachIndexed { n, k ->
+                                        val r = rows[k]
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("${n + 1}. ${r.exercise}", style = MaterialTheme.typography.titleSmall, color = Lofi.Lavender, modifier = Modifier.weight(1f))
+                                            IconButton(onClick = { removeRow(k) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Close, "Remove from superset", tint = Lofi.Muted) }
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            RepsField(r.reps, r.toFailure, canTypeDone = false, modifier = Modifier.weight(1.2f)) { v -> update(k) { it.copy(reps = v) } }
+                                            FailToggle(r.toFailure) { update(k) { it.copy(toFailure = !it.toFailure) } }
+                                            OutlinedTextField(r.weight, { v -> update(k) { it.copy(weight = v) } }, label = { Text(unit(metric)) }, singleLine = true,
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                    Text("F = to failure instead of a rep count", style = MaterialTheme.typography.labelSmall, color = Lofi.Muted)
+                                    PixelButton("+ Add exercise to superset", outlined = true, color = Lofi.Lavender, modifier = Modifier.fillMaxWidth(),
+                                        onClick = { addTo = g; picking = true })
+                                    RestStepper("REST BETWEEN SETS", last.rest, Rest.betweenSets(last.exercise), Lofi.Mint) { v -> update(g.last()) { it.copy(rest = v) } }
+                                    TextButton(onClick = { g.forEach { k -> update(k) { it.copy(linkNext = false) } } }) { Text("Break up superset", color = Lofi.Muted) }
+                                }
+                            }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedTextField(r.sets, { v -> update(i) { it.copy(sets = v) } }, label = { Text("Sets") }, singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                            OutlinedTextField(if (r.toFailure) "Failure" else r.reps, { v -> update(i) { it.copy(reps = v) } }, label = { Text("Reps") }, singleLine = true,
-                                enabled = !r.toFailure,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                            OutlinedTextField(r.weight, { v -> update(i) { it.copy(weight = v) } }, label = { Text(unit(metric)) }, singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                        }
-                        SetStyleChips(
-                            toFailure = r.toFailure, onFailure = { v -> update(i) { it.copy(toFailure = v) } },
-                            linkNext = if (i < rows.lastIndex) r.linkNext else null, onLink = { v -> update(i) { it.copy(linkNext = v) } },
-                        )
-                        // in a superset only the last exercise's rest is used: it's the rest between rounds
-                        if (!r.linkNext || i == rows.lastIndex) {
-                            RestStepper(if (prevLinked) "REST BETWEEN ROUNDS" else "REST BETWEEN SETS", r.rest, Rest.betweenSets(r.exercise), Lofi.Mint) { v -> update(i) { it.copy(rest = v) } }
-                        }
-                        if (i < rows.lastIndex) {
+                        if (gi < groups.lastIndex) {
                             Spacer(Modifier.height(4.dp))
-                            if (r.linkNext) SupersetLink(letters[i])
                             // the break before the next exercise: a bit longer, for walking over and setting up
-                            else RestStepper("↓ REST BEFORE NEXT EXERCISE", r.restAfter, Rest.betweenExercises(r.exercise), Lofi.Peach) { v -> update(i) { it.copy(restAfter = v) } }
+                            RestStepper("↓ REST BEFORE NEXT EXERCISE", last.restAfter, Rest.betweenExercises(last.exercise), Lofi.Peach) { v -> update(g.last()) { it.copy(restAfter = v) } }
                             Spacer(Modifier.height(4.dp))
                         }
                     }
@@ -885,10 +1050,20 @@ fun RoutineEditor(vm: MainViewModel, initial: Routine, onClose: () -> Unit) {
         }
     }
     if (picking) {
-        ExercisePicker(onDismiss = { picking = false }) { ex ->
+        ExercisePicker(onDismiss = { picking = false; addTo = null }) { ex ->
             picking = false
-            rows = rows + RoutineText(ex, "3", "8", vm.lastSets(ex)?.lastOrNull()?.kg?.takeIf { it > 0 }?.let { weightNum(it, metric) } ?: "",
-                Rest.betweenSets(ex), Rest.betweenExercises(ex))
+            val kg = vm.lastSets(ex)?.lastOrNull()?.kg?.takeIf { it > 0 }?.let { weightNum(it, metric) } ?: ""
+            val g = addTo
+            addTo = null
+            if (g != null && g.last() < rows.size) {
+                // join the superset: same sets, it becomes the last exercise (so it carries the rest times)
+                val lastIdx = g.last()
+                val old = rows[lastIdx]
+                rows = rows.take(lastIdx) + old.copy(linkNext = true) +
+                    RoutineText(ex, old.sets, "8", kg, old.rest, old.restAfter) + rows.drop(lastIdx + 1)
+            } else {
+                rows = rows + RoutineText(ex, "3", "8", kg, Rest.betweenSets(ex), Rest.betweenExercises(ex))
+            }
         }
     }
 }

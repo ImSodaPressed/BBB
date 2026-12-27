@@ -80,7 +80,7 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
         val (li, si) = steps[i]
         val s = sets[li][si]
         return "${plan.lifts[li].exercise} · set ${si + 1} · " + (if (s.kg > 0) weightText(s.kg, metric) else "body weight") +
-            if (plan.lifts[li].toFailure) " × to failure" else " × ${s.reps}"
+            if (s.failure || plan.lifts[li].toFailure) " × to failure" else " × ${s.reps}"
     }
     fun startRest(end: Long) { restEnd = end; RestAlarm.schedule(end, plan.name, nextLabel(step)) }
     fun stopRest() { if (restEnd != null) RestAlarm.cancel(); restEnd = null }
@@ -170,7 +170,7 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
                         betweenExercises = prevLi == null || prevLi !in groupOf(li),
                         nextText = "${plan.lifts[li].exercise} · set ${si + 1} of ${sets[li].size} · " +
                             (if (next.kg > 0) weightText(next.kg, metric) else "body weight") +
-                            if (plan.lifts[li].toFailure) " × to failure" else " × ${next.reps}",
+                            if (next.failure || plan.lifts[li].toFailure) " × to failure" else " × ${next.reps}",
                         onAdd = { s -> startRest((restEnd ?: nowMillis()) + s * 1000L); if (s > 0) restTotal += s },
                         onSkip = { stopRest() },
                     )
@@ -180,7 +180,7 @@ fun MissionAssist(vm: MainViewModel, plan: Workout, routine: Routine?, onClose: 
                     val ex = plan.lifts[li].exercise
                     val cur = sets[li][si]
                     val g = groupOf(li)
-                    val failure = plan.lifts[li].toFailure
+                    val failure = cur.failure || plan.lifts[li].toFailure
                     val inc = if (metric) 2.5 else toKg(5.0, false)
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         ShipCard(Modifier.fillMaxWidth(), border = Lofi.Lavender) {

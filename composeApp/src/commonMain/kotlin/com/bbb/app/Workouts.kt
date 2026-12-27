@@ -5,7 +5,9 @@ import kotlin.math.roundToInt
 
 /** One set: [kg] is the weight lifted (0 for bodyweight moves). */
 @Serializable
-data class LiftSet(val reps: Int, val kg: Double)
+data class LiftSet(val reps: Int, val kg: Double,
+    /** Done to failure instead of a rep target; [reps] is what you got (0 = not written down). */
+    val failure: Boolean = false)
 
 @Serializable
 data class LiftLog(val exercise: String, val sets: List<LiftSet>,
@@ -13,7 +15,7 @@ data class LiftLog(val exercise: String, val sets: List<LiftSet>,
     val rest: Int? = null, val restAfter: Int? = null,
     /** Exercises next to each other with the same number are a superset (see [Supersets]). */
     val superset: Int? = null,
-    /** Each set goes until you can't do another clean rep; reps are what you got. */
+    /** Older builds: every set to failure. Now each [LiftSet.failure] says it. */
     val toFailure: Boolean = false) {
     val volumeKg: Double get() = sets.sumOf { it.reps * it.kg }
 }
@@ -159,14 +161,21 @@ object Exercises {
     }
 
     /** "Bench Press 3 × 8 @ 135 lb" style text for one exercise. */
+    /** Reps of one set: "10", "failure", or "8F" (to failure, got 8). */
+    fun repsText(s: LiftSet): String = when {
+        !s.failure -> s.reps.toString()
+        s.reps > 0 -> "${s.reps}F"
+        else -> "failure"
+    }
+
     fun describe(l: LiftLog, metric: Boolean): String {
         if (l.sets.isEmpty()) return l.exercise
-        val same = l.sets.all { it.reps == l.sets[0].reps && it.kg == l.sets[0].kg }
+        val same = l.sets.all { it.reps == l.sets[0].reps && it.kg == l.sets[0].kg && it.failure == l.sets[0].failure }
         return if (same) {
             val s = l.sets[0]
-            "${l.exercise} ${l.sets.size} × ${s.reps}" + if (s.kg > 0) " @ ${weightText(s.kg, metric)}" else ""
+            "${l.exercise} ${l.sets.size} × ${repsText(s)}" + if (s.kg > 0) " @ ${weightText(s.kg, metric)}" else ""
         } else {
-            l.exercise + ": " + l.sets.joinToString(", ") { s -> "${s.reps}" + if (s.kg > 0) "×${weightNum(s.kg, metric)}" else "" } +
+            l.exercise + ": " + l.sets.joinToString(", ") { s -> repsText(s) + if (s.kg > 0) "×${weightNum(s.kg, metric)}" else "" } +
                 if (l.sets.any { it.kg > 0 }) " ${unit(metric)}" else ""
         }
     }

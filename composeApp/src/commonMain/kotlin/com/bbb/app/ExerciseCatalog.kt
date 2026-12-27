@@ -63,6 +63,13 @@ object ExerciseCatalog {
             "Lie on a flat bench, a soft bend in your elbows the whole time.", "Open your arms wide until you feel a chest stretch, then hug them back together."),
         x("Incline Dumbbell Fly", "Chest", W, Equip.DUMBBELL, "FLY", m(CHEST), m(SHOULDERS),
             "Bench at about 30°, elbows slightly bent.", "Lower in a wide arc, squeeze back up over your upper chest."),
+        // cable chest flies by pulley height: high pulleys = lower chest, chest height = middle, low = upper chest
+        x("High Cable Chest Fly", "Chest", CB, Equip.CABLE, "CABLE_FLY", m(CHEST), m(SHOULDERS),
+            "Pulleys set high, a handle in each hand, step forward with a slight lean, soft bend in the elbows.", "Bring your hands down and together in front of your hips, squeeze, open slowly."),
+        x("Cable Chest Fly", "Chest", CB, Equip.CABLE, "CABLE_FLY_MID", m(CHEST), m(SHOULDERS),
+            "Pulleys at chest height, a handle in each hand, step forward, soft bend in the elbows.", "Hug your hands together in front of your chest, squeeze, open slowly until you feel a stretch."),
+        x("Low Cable Chest Fly", "Chest", CB, Equip.CABLE, "CABLE_FLY_LOW", m(CHEST), m(SHOULDERS),
+            "Pulleys set low, a handle in each hand, step forward, palms up, soft bend in the elbows.", "Sweep your hands up and together to chin height, squeeze your upper chest, lower slowly."),
         x("Cable Crossover", "Chest", CB, Equip.CABLE, "CABLE_FLY", m(CHEST), m(SHOULDERS),
             "Pulleys set high, one step forward, slight lean.", "Bring the handles down and together in front of your hips, squeeze, return slowly."),
         x("Pec Deck", "Chest", W, Equip.MACHINE, "PEC_DECK", m(CHEST), m(SHOULDERS),

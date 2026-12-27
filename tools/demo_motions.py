@@ -381,6 +381,12 @@ front('COPENHAGEN', [F((0, -.27), 103, upper=-2, fore=-20, zf=75, upper2=178, fo
                      F((0, -.28), 104, upper=-2, fore=-20, zf=75, upper2=178, fore2=176, thigh=-71, shin=-56, thigh2=88, shin2=88, beats=1.5, rest=.6)],
       [FLOOR, rect(-.64, -.31, -.38, -.27, 'pad'), rect(-.62, -.27, -.60, 0), rect(-.42, -.27, -.40, 0)], hold=True)
 
+# Cable chest fly (pulleys at chest height): arms open wide with a soft bend, hug them together in front of
+# the chest at chest height, squeeze, open slowly.
+front('CABLE_FLY_MID', [F((0, FY + .01), 179, upper=94, fore=100, thigh=8, shin=0, rest=.1),
+                        F((0, FY + .01), 179, upper=93, fore=93, zu=78, zf=80, thigh=8, shin=0, beats=1.1, rest=.25)],
+      [FLOOR, pulley(.50, -.80, 'hand'), pulley(-.50, -.80, 'hand2')])
+
 # ============================================================== cable delts
 # Reverse cable crossover (rear delt fly): pulleys at shoulder height, cables crossed (right hand holds the
 # left cable). Arms slightly bent, sweep from crossed in front out to a T, squeeze the rear delts.

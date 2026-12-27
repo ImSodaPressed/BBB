@@ -175,7 +175,7 @@ object MuscleMap {
         val out = Muscle.entries.associateWith { 0.0 }.toMutableMap()
         workouts.forEach { wk ->
             wk.lifts.forEach { l ->
-                val sets = l.sets.count { it.reps > 0 }
+                val sets = l.sets.count { it.reps > 0 || it.failure }
                 shares(l.exercise).forEach { (m, f) -> out[m] = out.getValue(m) + sets * f }
             }
         }
